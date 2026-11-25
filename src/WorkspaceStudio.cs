@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace NumDeck {
+ internal sealed partial class Studio {
+  enum WorkspaceMode { Keys, Canvas, Profiles }
+  WorkspaceMode mode;
+  const string DockData="NumDeck.Dock";
+  readonly Dictionary<string,DockBand> dockBands=new Dictionary<string,DockBand>();
+  Grid shell,center;
+  FrameworkElement profileSurface,canvasSurface;
+  bool narrowInspector;
+  static readonly string[] DockSides={"Left","Right","Top","Bottom"};
+  static readonly string[] DockNames={"Слева","Справа","Сверху","Снизу"};
+  sealed class DockBand {
+   internal readonly Grid Root;
+   internal readonly Dock Side;
+   internal DockBand(Grid root,Dock side){Root=root;Side=side;}
+  }
+  void InitializeWorkspace() {
+   var original=(FrameworkElement)window.Content;var modes=Get<StackPanel>("Modes");Detach(modes);window.Content=null;
+   shell=WindowFrame.Wrap(window,original,false,modes);window.Content=shell;WindowFrame.SetIcon(window);
+   if(state.ActionsDock==null)state.ActionsDock=new DockPreference("Right",272,248);
+   if(state.InspectorDock==null)state.InspectorDock=new DockPreference("Bottom",332,224);
+   center=new Grid {ClipToBounds=true,Background=B("#2B2B2B")};
+   var boardPane=Get<Grid>("BoardPane");Detach(boardPane);center.Children.Add(boardPane);
+   profileSurface=MakeProfiles();center.Children.Add(profileSurface);
+   canvasSurface=MakeCanvas();center.Children.Add(canvasSurface);
+   var host=Get<Grid>("DockSurface");host.SizeChanged+=(s,e)=>SizeDocks();
+   Get<Grid>("HorizontalCatalog").SizeChanged+=(s,e)=>Get<UniformGrid>("PaletteActions").Columns=PaletteColumns(e.NewSize.Width);
+   Get<Border>("InspectorPane").SizeChanged+=(s,e)=>ReflowInspector(e.NewSize.Width);
+   CreateDockTargets();LayoutDocks();
+  }
+  static void Detach(FrameworkElement child) {
+   var parent=child.Parent as Panel;if(parent!=null)parent.Children.Remove(child);
+  }
+  void SetMode(WorkspaceMode next) {
+   if(mode==next||running)return;mode=next;ClosePopup();LayoutDocks();RefreshWorkspaceMode();DrawInspector();
+  }
+  void RefreshWorkspaceMode() {
+   Get<Grid>("BoardPane").Visibility=mode==WorkspaceMode.Keys?Visibility.Visible:Visibility.Collapsed;
+   profileSurface.Visibility=mode==WorkspaceMode.Profiles?Visibility.Visible:Visibility.Collapsed;
+   canvasSurface.Visibility=mode==WorkspaceMode.Canvas?Visibility.Visible:Visibility.Collapsed;
+   var tabs=Get<StackPanel>("Modes");tabs.Children.Clear();
+   ModeTab(tabs,WorkspaceMode.Keys,"keyboard","Клавиши");ModeTab(tabs,WorkspaceMode.Canvas,"layers","Сценарии");ModeTab(tabs,WorkspaceMode.Profiles,"grid","Профили");
+   if(mode==WorkspaceMode.Profiles)DrawProfileCards();
+   if(mode==WorkspaceMode.Canvas)DrawCanvas();
+  }
+  void ModeTab(Panel tabs,WorkspaceMode target,string icon,string label) {
+   bool active=mode==target;var button=Btn(IconLabel(icon,active?"#8CBEFD":Glyph,label),()=>SetMode(target));
+   button.Height=26;button.Margin=new Thickness(0,0,6,0);button.Padding=new Thickness(8,0,8,0);
+   button.Background=B(active?"#343B46":"Transparent");button.BorderBrush=B(active?"#48586B":"Transparent");
+   AutomationProperties.SetName(button,label+(active?", выбрано":""));tabs.Children.Add(button);
+  }
+  DockPreference Pref(string id) {return id=="actions"?state.ActionsDock:state.InspectorDock;}
+  Dock GetDock(string id) {
+   string side=Pref(id).Side;
+   if(side=="Left")return Dock.Left;if(side=="Right")return Dock.Right;if(side=="Top")return Dock.Top;if(side=="Bottom")return Dock.Bottom;
+   return id=="actions"?Dock.Right:Dock.Bottom;
+  }
+  static bool HorizontalSize(Dock d) {return d==Dock.Left||d==Dock.Right;}
+  void SetDock(string id,Dock side) {if(id!="actions"&&id!="inspector")return;Pref(id).Side=side.ToString();Changed();LayoutDocks();}
+  void LayoutDocks() {
+   var parent=Get<DockPanel>("DockLayout");
+   var actions=Get<Border>("ActionsPane");var inspector=Get<Border>("InspectorPane");Detach(actions);Detach(inspector);
+   parent.Children.Clear();dockBands.Clear();
+   if(mode!=WorkspaceMode.Profiles) {
+    foreach(string id in new[]{"actions","inspector"}) {
+     var side=GetDock(id);var content=id=="actions"?actions:inspector;
+     var band=MakeDockBand(id,side,content);dockBands.Add(id,new DockBand(band,side));DockPanel.SetDock(band,side);parent.Children.Add(band);
+    }
+   }
+   parent.Children.Add(center);SizeDocks();
+   bool vertical=HorizontalSize(GetDock("actions"));
+   Get<ScrollViewer>("VerticalCatalog").Visibility=vertical?Visibility.Visible:Visibility.Collapsed;
+   Get<Grid>("HorizontalCatalog").Visibility=vertical?Visibility.Collapsed:Visibility.Visible;
+   if(keys!=null)DrawCatalog();
+  }
+  Grid MakeDockBand(string id,Dock side,FrameworkElement content) {
+   bool wide=HorizontalSize(side),reverse=side==Dock.Right||side==Dock.Bottom;
+   var grip=new Thumb {Cursor=wide?Cursors.SizeWE:Cursors.SizeNS,Background=B("#1D1D1D"),ToolTip="Потяни, чтобы изменить размер панели"};
+   var gripBorder=new FrameworkElementFactory(typeof(Border));gripBorder.Name="Divider";gripBorder.SetValue(Border.BackgroundProperty,B("#1D1D1D"));
+   var template=new ControlTemplate(typeof(Thumb)) {VisualTree=gripBorder};
+   var hover=new Trigger {Property=UIElement.IsMouseOverProperty,Value=true};hover.Setters.Add(new Setter(Border.BackgroundProperty,B("#4A74A3"),"Divider"));template.Triggers.Add(hover);
+   grip.Template=template;
+   AutomationProperties.SetName(grip,"Размер панели: "+(id=="actions"?"Действия":"Свойства"));
+   var panel=new Grid {ClipToBounds=true};var body=new DockPanel {LastChildFill=true};
+   var title=DockTitle(id);DockPanel.SetDock(title,Dock.Top);body.Children.Add(title);body.Children.Add(content);
+   if(wide) {
+    panel.ColumnDefinitions.Add(new ColumnDefinition{Width=reverse?new GridLength(5):new GridLength(1,GridUnitType.Star)});
+    panel.ColumnDefinitions.Add(new ColumnDefinition{Width=reverse?new GridLength(1,GridUnitType.Star):new GridLength(5)});
+    Grid.SetColumn(body,reverse?1:0);Grid.SetColumn(grip,reverse?0:1);
+   } else {
+    panel.RowDefinitions.Add(new RowDefinition{Height=reverse?new GridLength(5):new GridLength(1,GridUnitType.Star)});
+    panel.RowDefinitions.Add(new RowDefinition{Height=reverse?new GridLength(1,GridUnitType.Star):new GridLength(5)});
+    Grid.SetRow(body,reverse?1:0);Grid.SetRow(grip,reverse?0:1);
+   }
+   panel.Children.Add(body);panel.Children.Add(grip);
+   double requested=0,oldSize=0;Point pointer=new Point();var host=Get<Grid>("DockSurface");
+   grip.DragStarted+=(s,e)=>{pointer=Mouse.GetPosition(host);requested=wide?panel.ActualWidth:panel.ActualHeight;oldSize=wide?Pref(id).Width:Pref(id).Height;};
+   grip.DragDelta+=(s,e)=>{
+    var current=Mouse.GetPosition(host);var change=wide?current.X-pointer.X:current.Y-pointer.Y;
+    var size=requested+(reverse?-1:1)*change;
+    if(wide)Pref(id).Width=Limit(size,214,640);else Pref(id).Height=Limit(size,140,520);
+    SizeDocks();
+   };
+   grip.DragCompleted+=(s,e)=>{if(e.Canceled){if(wide)Pref(id).Width=oldSize;else Pref(id).Height=oldSize;SizeDocks();}else Changed();};return panel;
+  }
+  static double Limit(double value,double min,double max) {if(Double.IsNaN(value)||Double.IsInfinity(value))return min;return Math.Max(min,Math.Min(max,value));}
+  void SizeDocks() {
+   var host=Get<Grid>("DockSurface");double width=host.ActualWidth>0?host.ActualWidth:880,height=host.ActualHeight>0?host.ActualHeight:680;
+   foreach(bool verticalStrips in new[]{true,false}) {
+    var entries=dockBands.Where(pair=>HorizontalSize(pair.Value.Side)==verticalStrips).ToArray();if(entries.Length==0)continue;
+    double min=verticalStrips?214:140;
+    double available=Math.Max(min*entries.Length,(verticalStrips?width:height)-(verticalStrips?300:190));
+    var requested=entries.Select(e=>{
+     double cap=verticalStrips?640:height<610?Math.Max(140,height*.33):520;
+     if(!verticalStrips&&mode==WorkspaceMode.Keys&&e.Key=="inspector")cap=Math.Min(cap,Math.Max(145,height*.37));
+     return Limit(verticalStrips?Pref(e.Key).Width:Pref(e.Key).Height,min,cap);
+    }).ToArray();
+    double slack=requested.Sum()-min*entries.Length;
+    double ratio=slack<=0?1:Math.Min(1,(available-min*entries.Length)/slack);
+    for(int i=0;i<entries.Length;i++) {
+     double size=Math.Round(min+(requested[i]-min)*ratio);
+     if(verticalStrips)entries[i].Value.Root.Width=size;else entries[i].Value.Root.Height=size;
+    }
+   }
+  }
+  FrameworkElement DockTitle(string id) {
+   var title=new Grid {Background=B("#303030"),Height=26};title.ColumnDefinitions.Add(new ColumnDefinition());title.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(28)});
+   var handle=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Center};
+   var dots=new UniformGrid {Rows=3,Columns=2,Width=7,Height=12,Margin=new Thickness(0,0,8,0)};
+   for(int i=0;i<6;i++)dots.Children.Add(new System.Windows.Shapes.Ellipse {Width=2,Height=2,Fill=B("#888888")});
+   handle.Children.Add(dots);handle.Children.Add(Text(id=="actions"?"Действия":"Свойства",11,"#C9C9C9",true));title.Children.Add(handle);title.Cursor=Cursors.SizeAll;
+   title.ToolTip="Потяни заголовок, чтобы переместить панель";
+   var menu=Btn(Text("⋯",15),null);menu.Style=(Style)window.FindResource("ActionRow");menu.Cursor=Cursors.Arrow;menu.ToolTip="Расположение панели";AutomationProperties.SetName(menu,"Расположение панели");Grid.SetColumn(menu,1);title.Children.Add(menu);
+   menu.Click+=(s,e)=>{
+    var choices=new List<Choice>();for(int i=0;i<DockSides.Length;i++){Dock side=(Dock)Enum.Parse(typeof(Dock),DockSides[i]);choices.Add(new Choice(DockNames[i],null,GetDock(id)==side,()=>SetDock(id,side)));}
+    choices.Add(new Choice("Сбросить рабочее место","tune",false,()=>{state.ActionsDock=new DockPreference("Right",272,248);state.InspectorDock=new DockPreference("Bottom",332,224);Changed();LayoutDocks();}));
+    ShowChoices(menu,choices,205);
+   };
+   Point start=new Point();bool pending=false;
+   title.MouseLeftButtonDown+=(s,e)=>{start=e.GetPosition(title);pending=title.CaptureMouse();e.Handled=pending;};
+   title.MouseLeftButtonUp+=(s,e)=>{pending=false;if(title.IsMouseCaptured)title.ReleaseMouseCapture();};
+   title.LostMouseCapture+=(s,e)=>pending=false;
+   title.MouseMove+=(s,e)=>{
+    if(!pending||e.LeftButton!=MouseButtonState.Pressed)return;
+    var point=e.GetPosition(title);if(Math.Abs(point.X-start.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(point.Y-start.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+    pending=false;title.ReleaseMouseCapture();ClosePopup();var overlay=Get<Grid>("DockOverlay");overlay.Visibility=Visibility.Visible;
+    try{DragDrop.DoDragDrop(title,new DataObject(DockData,id),DragDropEffects.Move);}finally{overlay.Visibility=Visibility.Collapsed;}
+   };return title;
+  }
+  void CreateDockTargets() {
+   var overlay=Get<Grid>("DockOverlay");
+   var guide=Card(Text("Куда закрепить панель?",14,Ink,true),"#292929","#505050",12);
+   guide.HorizontalAlignment=HorizontalAlignment.Center;guide.VerticalAlignment=VerticalAlignment.Center;guide.IsHitTestVisible=false;overlay.Children.Add(guide);
+   foreach(Dock side in new[]{Dock.Left,Dock.Right,Dock.Top,Dock.Bottom}) {
+    bool wide=HorizontalSize(side);bool leading=side==Dock.Left||side==Dock.Top;
+    var target=new Border {Width=wide?110:176,Height=wide?66:54,CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1),BorderBrush=B("#628FC3"),Background=B("#2C3F56"),Margin=new Thickness(18),AllowDrop=true,
+     HorizontalAlignment=wide?(leading?HorizontalAlignment.Left:HorizontalAlignment.Right):HorizontalAlignment.Center,VerticalAlignment=wide?VerticalAlignment.Center:(leading?VerticalAlignment.Top:VerticalAlignment.Bottom)};
+    target.Child=Text(side==Dock.Left?"Слева":side==Dock.Right?"Справа":side==Dock.Top?"Сверху":"Снизу",13,Ink,true);((TextBlock)target.Child).HorizontalAlignment=HorizontalAlignment.Center;
+    target.DragOver+=(s,e)=>{e.Effects=e.Data.GetDataPresent(DockData)?DragDropEffects.Move:DragDropEffects.None;target.Background=B("#395578");e.Handled=true;};
+    target.DragLeave+=(s,e)=>target.Background=B("#2C3F56");
+    target.Drop+=(s,e)=>{var id=e.Data.GetData(DockData) as string;if(id!=null){SetDock(id,side);e.Effects=DragDropEffects.Move;}e.Handled=true;};
+    overlay.Children.Add(target);
+   }
+  }
+  void ReflowInspector(double width) {
+   bool narrow=width>0&&width<480;if(narrow==narrowInspector)return;narrowInspector=narrow;
+   var body=Get<Grid>("InspectorBody");var summary=Get<StackPanel>("InspectorSummaryWrap");var scroll=Get<ScrollViewer>("InspectorScroll");
+   body.ColumnDefinitions[0].Width=new GridLength(narrow?0:144);
+   body.RowDefinitions[0].Height=narrow?GridLength.Auto:new GridLength(1,GridUnitType.Star);
+   body.RowDefinitions[1].Height=narrow?new GridLength(1,GridUnitType.Star):new GridLength(0);
+   Grid.SetColumn(summary,narrow?1:0);Grid.SetRow(scroll,narrow?1:0);scroll.Margin=new Thickness(narrow?12:0,0,0,0);
+   summary.Margin=narrow?new Thickness(12,0,12,8):new Thickness(24,0,12,8);
+   var toolbar=Get<Grid>("InspectorToolbar");var tools=Get<StackPanel>("InspectorTools");
+   toolbar.Margin=narrow?new Thickness(12,0,12,0):new Thickness(24,0,24,0);
+   Get<RowDefinition>("InspectorToolbarRow").Height=new GridLength(narrow?63:48);
+   Get<RowDefinition>("InspectorToolButtonsRow").Height=new GridLength(narrow?31:0);
+   Grid.SetRow(tools,narrow?1:0);Grid.SetColumn(tools,narrow?0:1);Grid.SetColumnSpan(tools,narrow?2:1);tools.HorizontalAlignment=narrow?HorizontalAlignment.Left:HorizontalAlignment.Right;
+   Get<StackPanel>("Inspector").Margin=narrow?new Thickness(0,0,12,12):new Thickness(0,0,24,12);
+   if(keys!=null)DrawInspector();
+  }
+  UniformGrid profileCards;
+  FrameworkElement MakeProfiles() {
+   var main=new Grid();main.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});main.RowDefinitions.Add(new RowDefinition());
+   var heading=new Grid {Margin=new Thickness(24,24,24,16)};heading.ColumnDefinitions.Add(new ColumnDefinition());heading.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+   var titles=new StackPanel();titles.Children.Add(Text("Профили",23,Ink,true));var tip=Wrap("У каждого профиля свои назначения. Сценарии из библиотеки можно использовать в любом.");tip.Margin=new Thickness(0,4,0,0);titles.Children.Add(tip);heading.Children.Add(titles);
+   var add=Btn(IconLabel("plus",Glyph,"Новый профиль"),()=>EditProfile(true),true);add.Height=32;Grid.SetColumn(add,1);heading.Children.Add(add);main.Children.Add(heading);
+   profileCards=new UniformGrid {Columns=2,MaxWidth=1020,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(20,0,20,20)};
+   main.SizeChanged+=(s,e)=>profileCards.Columns=e.NewSize.Width>=1000?3:2;
+   var scroll=new ScrollViewer {VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Content=profileCards};Grid.SetRow(scroll,1);main.Children.Add(scroll);return main;
+  }
+  static string AssignmentCount(int count) {
+   int tens=count%100, digit=count%10;
+   return count+((tens>=11&&tens<=14)?" назначений":digit==1?" назначение":digit>=2&&digit<=4?" назначения":" назначений");
+  }
+  void DrawProfileCards() {
+   profileCards.Children.Clear();
+   for(int i=0;i<state.Profiles.Count;i++) {
+    int index=i;var profile=state.Profiles[i];bool active=index==state.Active;
+    var layout=new Grid();layout.RowDefinitions.Add(new RowDefinition());layout.RowDefinitions.Add(new RowDefinition{Height=new GridLength(29)});
+    var top=new Grid();top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(54)});top.ColumnDefinitions.Add(new ColumnDefinition());layout.Children.Add(top);
+    var mark=new Border{Width=42,Height=42,CornerRadius=new CornerRadius(6),Background=B(active?"#324960":"#393939"),Child=ArtGlyph(profile.Icon,profile.Image,"layers",active?"#A0C9FB":Glyph,28),HorizontalAlignment=HorizontalAlignment.Left};top.Children.Add(mark);
+    var titles=new StackPanel {VerticalAlignment=VerticalAlignment.Center};titles.Children.Add(Text(profile.Name,15,Ink,true));titles.Children.Add(Text(AssignmentCount(profile.Slots.Values.Count(slot=>slot.Steps.Count>0)),11,Dim));Grid.SetColumn(titles,1);top.Children.Add(titles);
+    var foot=new DockPanel {LastChildFill=false,Margin=new Thickness(0,4,0,0)};Grid.SetRow(foot,1);layout.Children.Add(foot);
+    var commands=new StackPanel {Orientation=Orientation.Horizontal};DockPanel.SetDock(commands,Dock.Right);foot.Children.Add(commands);
+    var edit=Btn(Icon("tune",Glyph,14),()=>EditProfile(false,profile));edit.Height=26;edit.Width=28;edit.Padding=new Thickness(4);edit.ToolTip="Настроить профиль";AutomationProperties.SetName(edit,"Настроить профиль "+profile.Name);commands.Children.Add(edit);
+    if(active)foot.Children.Add(Text("●  Активный",11,"#A0C9FB",true));
+    else {var choose=Btn(Text("Выбрать",11),()=>SwitchProfile(index));choose.Height=26;choose.Padding=new Thickness(8,0,8,0);choose.Margin=new Thickness(0,0,6,0);commands.Children.Insert(0,choose);}
+    var card=Card(layout,active?"#303741":"#303030",active?"#536D8D":"#3F3F3F",12);card.Height=111;card.Margin=new Thickness(4,0,4,8);profileCards.Children.Add(card);
+   }
+  }
+ }
+}
+
+
+
+
+

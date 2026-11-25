@@ -1,0 +1,21 @@
+# Build outputs and generated previews
+/build/
+**/bin/
+**/obj/
+
+# Local editor state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# User settings and machine-local files
+settings.json
+settings.json.*
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key

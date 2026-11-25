@@ -1,0 +1,47 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+
+namespace NumDeck {
+ internal sealed partial class Studio {
+  string paletteGroup="Запуск";
+  internal static int PaletteColumns(double width) {return Math.Max(1,Math.Min(5,(int)Math.Floor(width/178)));}
+  void DrawPalette(List<ActionDef> items,bool search) {
+   var headings=Get<StackPanel>("PaletteCategories");var grid=Get<UniformGrid>("PaletteActions");
+   headings.Children.Clear();grid.Children.Clear();
+   foreach(string label in Catalog.Actions.Select(a=>a.Group).Distinct()) {
+    string group=label;bool active=!search&&group==paletteGroup;
+    var button=Btn(Text(group,12,active?"#D5E7FD":Glyph,active),()=>{paletteGroup=group;var field=Get<TextBox>("ActionSearch");if(field.Text.Length>0)field.Clear();else DrawCatalog();Get<ScrollViewer>("PaletteScroll").ScrollToTop();});
+    button.Padding=new Thickness(9,0,9,0);button.Margin=new Thickness(0,0,5,5);button.Height=24;
+    button.Background=B(active?"#333E4C":"#2E2E2E");button.BorderBrush=B(active?"#547092":"#3D3D3D");
+    AutomationProperties.SetName(button,"Действия: "+group);headings.Children.Add(button);
+   }
+   var filtered=(search?items:items.Where(a=>a.Group==paletteGroup)).ToArray();
+   foreach(var a in filtered) {
+    var b=PaletteAction(a.Name,a.Icon,!a.Real,()=>AddStep(a));b.ToolTip=a.Name+(a.Real?" · добавить или перетащить":" · только симуляция");EnableActionDrag(b,a);grid.Children.Add(b);
+   }
+   if(!search&&paletteGroup=="Сценарии")grid.Children.Add(PaletteAction("Шаблоны сценариев","list",false,ShowRecipes));
+   else if(filtered.Length==0)grid.Children.Add(PaletteAction("Ничего не найдено","search",false,null));
+  }
+  Button PaletteAction(string label,string icon,bool preview,Action click) {
+   var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(27)});row.ColumnDefinitions.Add(new ColumnDefinition());
+   row.Children.Add(Icon(icon,Glyph,16));var words=Text(label+(preview?" ◇":""),12);Grid.SetColumn(words,1);row.Children.Add(words);
+   var b=SidebarRow(row,click,29,new Thickness(5,0,6,0));b.Background=B("#303030");b.Margin=new Thickness(0,0,4,4);b.IsEnabled=click!=null;
+   AutomationProperties.SetName(b,label);return b;
+  }
+  void EnableActionDrag(Button button,ActionDef action) {
+   Point start=new Point();button.PreviewMouseLeftButtonDown+=(s,e)=>start=e.GetPosition(window);
+   button.PreviewMouseMove+=(s,e)=>{
+    if(running||e.LeftButton!=MouseButtonState.Pressed||!button.IsMouseCaptured)return;
+    var p=e.GetPosition(window);if(Math.Abs(p.X-start.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(p.Y-start.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+    button.ReleaseMouseCapture();DragDrop.DoDragDrop(button,new DataObject(DragType,action.Id),DragDropEffects.Copy);e.Handled=true;
+   };
+  }
+ }
+}
+
