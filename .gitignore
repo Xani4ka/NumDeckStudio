@@ -1,21 +1,35 @@
-# Build outputs and generated previews
+# Generated programs, installers, test reports, previews, old builds
 /build/
+/.local/
+/dist/
+/artifacts/
 **/bin/
 **/obj/
+**/__pycache__/
+*.py[cod]
+*.exe
+*.dll
+*.pdb
+reader-linux-amd64
 
-# Local editor state
+# Local IDE metadata, caches and logs
 .vs/
 .vscode/
 .idea/
 *.user
 *.suo
+*.log
+Thumbs.db
+.DS_Store
 
-# User settings and machine-local files
+# Runtime state, backups, local hardware mappings and user credentials
 settings.json
 settings.json.*
+language.txt
 .env
 .env.*
 !.env.example
 *.pfx
 *.p12
+*.pem
 *.key

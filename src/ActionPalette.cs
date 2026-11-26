@@ -6,27 +6,35 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 
 namespace NumDeck {
  internal sealed partial class Studio {
-  string paletteGroup="Запуск";
+  // Set the base value first, so an interrupted animation always ends at the latest target.
+  static void Transition(IAnimatable target,DependencyProperty property,double from,double to,bool visible,int ms){
+   var obj=(DependencyObject)target;target.BeginAnimation(property,null);obj.SetValue(property,to);
+   if(!visible||!SystemParameters.ClientAreaAnimation||Math.Abs(from-to)<.001)return;
+   var anim=new DoubleAnimation(from,to,TimeSpan.FromMilliseconds(ms)){FillBehavior=FillBehavior.Stop,EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}};
+   target.BeginAnimation(property,anim,HandoffBehavior.SnapshotAndReplace);
+  }
+  static void FadeIn(FrameworkElement element){Transition(element,UIElement.OpacityProperty,.55,1,element.IsVisible,145);}
+  string paletteGroup=Loc.T("Запуск");
   internal static int PaletteColumns(double width) {return Math.Max(1,Math.Min(5,(int)Math.Floor(width/178)));}
   void DrawPalette(List<ActionDef> items,bool search) {
    var headings=Get<StackPanel>("PaletteCategories");var grid=Get<UniformGrid>("PaletteActions");
    headings.Children.Clear();grid.Children.Clear();
    foreach(string label in Catalog.Actions.Select(a=>a.Group).Distinct()) {
     string group=label;bool active=!search&&group==paletteGroup;
-    var button=Btn(Text(group,12,active?"#D5E7FD":Glyph,active),()=>{paletteGroup=group;var field=Get<TextBox>("ActionSearch");if(field.Text.Length>0)field.Clear();else DrawCatalog();Get<ScrollViewer>("PaletteScroll").ScrollToTop();});
+    var button=Btn(Text(group,12,active?"#D5E7FD":Glyph,active),()=>{if(active)return;paletteGroup=group;var field=Get<TextBox>("ActionSearch");if(field.Text.Length>0)field.Clear();else DrawCatalog();Get<ScrollViewer>("PaletteScroll").ScrollToTop();FadeIn(grid);});
     button.Padding=new Thickness(9,0,9,0);button.Margin=new Thickness(0,0,5,5);button.Height=24;
     button.Background=B(active?"#333E4C":"#2E2E2E");button.BorderBrush=B(active?"#547092":"#3D3D3D");
-    AutomationProperties.SetName(button,"Действия: "+group);headings.Children.Add(button);
+    AutomationProperties.SetName(button,Loc.T("Действия: ")+group);headings.Children.Add(button);
    }
    var filtered=(search?items:items.Where(a=>a.Group==paletteGroup)).ToArray();
    foreach(var a in filtered) {
-    var b=PaletteAction(a.Name,a.Icon,!a.Real,()=>AddStep(a));b.ToolTip=a.Name+(a.Real?" · добавить или перетащить":" · только симуляция");EnableActionDrag(b,a);grid.Children.Add(b);
+    var b=PaletteAction(a.Name,a.Icon,!a.Real,()=>AddStep(a));b.ToolTip=a.Name+(a.Real?Loc.T(" · добавить или перетащить"):Loc.T(" · только симуляция"));EnableActionDrag(b,a);grid.Children.Add(b);
    }
-   if(!search&&paletteGroup=="Сценарии")grid.Children.Add(PaletteAction("Шаблоны сценариев","list",false,ShowRecipes));
-   else if(filtered.Length==0)grid.Children.Add(PaletteAction("Ничего не найдено","search",false,null));
+   if(filtered.Length==0)grid.Children.Add(PaletteAction(Loc.T("Ничего не найдено"),"search",false,null));
   }
   Button PaletteAction(string label,string icon,bool preview,Action click) {
    var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(27)});row.ColumnDefinitions.Add(new ColumnDefinition());

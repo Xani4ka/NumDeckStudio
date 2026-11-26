@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using Forms=System.Windows.Forms;
+
+namespace NumDeck {
+ internal sealed partial class Studio {
+  [StructLayout(LayoutKind.Sequential)] struct PadDevice {internal IntPtr Handle;internal uint Type;}
+  [DllImport("user32.dll")] static extern uint GetRawInputDeviceList([Out] PadDevice[] devices,ref uint count,uint size);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint GetRawInputDeviceInfo(IntPtr device,uint command,StringBuilder name,ref uint size);
+  [DllImport("user32.dll",EntryPoint="GetRawInputData")] static extern uint ReadPadHeader(IntPtr packet,uint command,out PadHeader header,ref uint size,uint headerSize);
+  static string DevicePath(IntPtr handle) {
+   if(handle==IntPtr.Zero)return null;uint n=0;
+   if(GetRawInputDeviceInfo(handle,0x20000007,null,ref n)==UInt32.MaxValue||n==0||n>32768)return null;
+   var b=new StringBuilder((int)n);return GetRawInputDeviceInfo(handle,0x20000007,b,ref n)==UInt32.MaxValue?null:b.ToString();
+  }
+  static IntPtr ResolvePad(string path) {
+   if(String.IsNullOrEmpty(path))return IntPtr.Zero;
+   uint count=0,size=(uint)Marshal.SizeOf(typeof(PadDevice));
+   if(GetRawInputDeviceList(null,ref count,size)==UInt32.MaxValue||count==0)return IntPtr.Zero;
+   var devices=new PadDevice[count];uint actual=GetRawInputDeviceList(devices,ref count,size);if(actual==UInt32.MaxValue)return IntPtr.Zero;
+   IntPtr found=IntPtr.Zero;
+   for(int i=0;i<actual;i++)if(devices[i].Type==1&&String.Equals(DevicePath(devices[i].Handle),path,StringComparison.OrdinalIgnoreCase)) {
+    if(found!=IntPtr.Zero)return IntPtr.Zero;found=devices[i].Handle;
+   }
+   return found;
+  }
+  // Physical make codes, not virtual digits: navigation mode and Num Lock share a mapping.
+  static string PadCode(ushort scan,ushort flags,ushort vk) {
+   if(vk==255||scan==255||(scan==0&&vk==0))return null;
+   return (scan==0?"V"+vk.ToString("X2"):"S"+scan.ToString("X2"))+":"+(flags&6);
+  }
+  static Dictionary<string,string> StandardPad() {
+   var map=new Dictionary<string,string>();
+   string[] ids={"num","div","mul","sub","7","8","9","add","4","5","6","1","2","3","enter","0","dot","home","tab","mail","calc","back","space"};
+   int[] scans={0x45,0x35,0x37,0x4a,0x47,0x48,0x49,0x4e,0x4b,0x4c,0x4d,0x4f,0x50,0x51,0x1c,0x52,0x53,0x47,0xf,0x6c,0x21,0xe,0x39};
+   for(int i=0;i<ids.Length;i++)map[PadCode((ushort)scans[i],(ushort)(i==0||i==1||i==14||i==17||i==19||i==20?2:0),1)]=ids[i];
+   map[PadCode(0x45,0,1)]="num";return map;
+  }
+  readonly HashSet<string> heldPad=new HashSet<string>();
+  IntPtr padHandle;HwndSource padSource;bool rawActive,exitResident;
+  Forms.NotifyIcon tray;Action<IntPtr,PadPacket> training;
+  Window padDialog;Action padTopologyChanged;
+  void TrayNotice(string text){if(tray!=null&&!window.IsVisible)tray.ShowBalloonTip(3000,"NumDeck Studio",text,Forms.ToolTipIcon.Info);}
+  void HideResident(){window.Hide();if(dirty){debounce.Stop();var save=FlushAsync();if(save.IsFaulted)TrayNotice(Loc.T("Не удалось сохранить настройки."));}}
+  void RestoreResident(){window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
+  internal void ShowFromSecondLaunch(){if(closing||exitResident)return;RestoreResident();foreach(Window child in window.OwnedWindows)if(child.IsVisible){child.Activate();break;}}
+  internal void InitializeResident() {
+   var menu=new DeckTrayMenu(ShowFromSecondLaunch,()=>{RestoreResident();OpenPadWizard();},()=>{if(cancelRun!=null)cancelRun.Cancel();},()=>{if(!window.IsEnabled){RestoreResident();return;}exitResident=true;RestoreResident();window.Close();if(window.IsVisible&&!closing&&!closeApproved)exitResident=false;});
+   menu.Opening+=(s,e)=>{bool isolated=exclusive!=null&&exclusive.Ready&&!exclusive.Stopping;bool online=isolated||exclusive==null&&!state.ExclusivePad&&rawActive&&padHandle!=IntPtr.Zero;menu.UpdateStatus(Profile.Name,online,isolated?Loc.T("NumPad · только макросы"):online?Loc.T("NumPad подключён"):String.IsNullOrEmpty(state.PadPath)?Loc.T("NumPad не настроен"):Loc.T("NumPad не подключён"),cancelRun!=null);};
+   var trayIcon=DeckBrand.IconAt(Forms.SystemInformation.SmallIconSize.Width);
+   tray=new Forms.NotifyIcon{Icon=trayIcon,Text="NumDeck Studio",ContextMenuStrip=menu,Visible=true};tray.DoubleClick+=(s,e)=>RestoreResident();
+   window.SourceInitialized+=(s,e)=>{padSource=HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);padSource.AddHook(PhysicalHook);SetRegistration();if(state.ExclusivePad)BeginExclusive(false);};
+   window.StateChanged+=(s,e)=>{if(window.WindowState==WindowState.Minimized&&tray!=null)HideResident();};
+   window.Closed+=(s,e)=>{if(exclusive!=null)exclusive.RequestStop();DropRegistration();tray.Visible=false;tray.Dispose();tray=null;menu.Dispose();trayIcon.Dispose();};
+   Application.Current.SessionEnding+=(s,e)=>{exitResident=true;};
+  }
+  void DropRegistration(){if(rawActive)RegisterRawInputDevices(new[]{new PadRegistration{Page=1,Usage=6,Flags=1}},1,PadRegSize);rawActive=false;heldPad.Clear();padHandle=IntPtr.Zero;}
+  bool SetRegistration() {
+   if(padSource==null)return false;
+   if(training==null&&String.IsNullOrEmpty(state.PadPath)){DropRegistration();return true;}
+   if(!rawActive&&PadKeyboardAlreadyRegistered()){status.Text=Loc.T("Регистрация клавиатуры уже занята в приложении.");return false;}
+   // During pairing we need dialog messages (same process); the hook ignores every other foreground window.
+   rawActive=RegisterRawInputDevices(new[]{new PadRegistration{Page=1,Usage=6,Flags=0x2100,Window=padSource.Handle}},1,PadRegSize);
+   padHandle=ResolvePad(state.PadPath);heldPad.Clear();PadStatus();return rawActive;
+  }
+  void PadStatus(){if(exclusive==null&&state.ExclusivePad&&lastPadError!=null){status.Text=lastPadError;return;}status.Text=exclusive!=null&&exclusive.Stopping&&exclusive.Error!=null?exclusive.Error:exclusive!=null?(exclusive.Ready?Loc.T("Только макросы · профиль: ")+Profile.Name:Loc.T("Подключение внешнего NumPad…")):!rawActive?Loc.T("NumPad выключен"):padHandle==IntPtr.Zero?Loc.T("NumPad не подключён или не выбран"):Loc.T("Внешний NumPad подключён · профиль: ")+Profile.Name;}
+  IntPtr PhysicalHook(IntPtr hwnd,int msg,IntPtr w,IntPtr l,ref bool handled) {
+   if(msg==0xfe){heldPad.Clear();padHandle=ResolvePad(state.PadPath);if(padTopologyChanged!=null)padTopologyChanged();PadStatus();return IntPtr.Zero;}
+   if(msg!=0xff||!rawActive||exclusive!=null||(state.ExclusivePad&&training==null))return IntPtr.Zero;
+   bool pairing=training!=null;
+   if(pairing&&(padDialog==null||!padDialog.IsActive))return IntPtr.Zero;
+   uint n=PadHeaderSize;PadHeader h;
+   if(ReadPadHeader(l,0x10000005,out h,ref n,PadHeaderSize)!=PadHeaderSize||h.Type!=1||h.Device==IntPtr.Zero||(!pairing&&h.Device!=padHandle))return IntPtr.Zero;
+   PadPacket p;n=PadPacketSize;if(GetRawInputData(l,0x10000003,out p,ref n,PadHeaderSize)!=PadPacketSize)return IntPtr.Zero;
+   if(pairing){training(h.Device,p);return IntPtr.Zero;}
+   if(running||closing||!window.IsEnabled){heldPad.Clear();return IntPtr.Zero;}
+   string id=PadRelease(h.Device,p.Scan,p.Flags,p.VKey);Slot slot;
+   if(id!=null&&Profile.Slots.TryGetValue(id,out slot)&&slot.Steps.Count>0){var target=MacroKeys.GetForegroundWindow();StartPadSlot(slot,target,id);}
+   return IntPtr.Zero;
+  }
+  string PadRelease(IntPtr device,ushort scan,ushort flags,ushort vk) {
+   if(device==IntPtr.Zero||device!=padHandle||state.PadKeys==null)return null;
+   string code=PadCode(scan,flags,vk),id;if(code==null||!state.PadKeys.TryGetValue(code,out id))return null;
+   if((flags&1)==0){heldPad.Add(code);return null;}
+   return heldPad.Remove(code)?id:null;
+  }
+  async void StartPadSlot(Slot slot,IntPtr target,string key){await Run(slot,target,key);}
+  internal void VerifyResidentPad() {
+   var before=state.Copy();var pad=new IntPtr(45);var other=new IntPtr(52);
+   try {
+    state.Layout=1;state.Active=state.Profiles.Count-1;state.PadPath="diagnostic-device";state.PadKeys=StandardPad();padHandle=pad;
+    var keys=Catalog.Keys(1);Check(keys.Count==23&&keys.All(k=>state.PadKeys.Values.Contains(k.Id)),"all 23 hardware bindings");
+    foreach(var pair in state.PadKeys){var parts=pair.Key.Split(':');ushort scan=Convert.ToUInt16(parts[0].Substring(1),16),flags=UInt16.Parse(parts[1]);
+     Check(PadRelease(other,scan,flags,1)==null&&PadRelease(other,scan,(ushort)(flags|1),1)==null,"main keyboard excluded");
+     Check(PadRelease(pad,scan,flags,1)==null&&PadRelease(pad,scan,flags,1)==null&&PadRelease(pad,scan,(ushort)(flags|1),1)==pair.Value&&PadRelease(pad,scan,(ushort)(flags|1),1)==null,"external key fires once on release");
+    }
+    var modifier=new List<Step>{new Step("press","RightCtrl")};
+    Check(CanTapModifierInEditor(modifier,pad,pad)&&!CanTapModifierInEditor(modifier,other,pad)&&!CanTapModifierInEditor(modifier,IntPtr.Zero,IntPtr.Zero),"physical modifier requires the exact nonzero main window");
+    foreach(var unsafeStep in new[]{new Step("press","Enter"),new Step("hotkey","RightCtrl + S"),new Step("type","text")})Check(!CanTapModifierInEditor(new List<Step>{unsafeStep},pad,pad),"no arbitrary editor input: "+unsafeStep.Id);
+    modifier.Add(new Step("delay","0"));Check(!CanTapModifierInEditor(modifier,pad,pad),"no editor exception for multi-step sequences");
+    var binding=new Slot {Title=Loc.T("Тест внешней 5")};binding.Steps.Add(new Step("delay","0"));Profile.Slots["5"]=binding;Changed();FlushForTest();
+    var restored=Store.Load(settings);Check(restored.Active==state.Active&&restored.Layout==1&&restored.PadPath==state.PadPath&&restored.PadKeys.Count==state.PadKeys.Count&&restored.Profiles[restored.Active].Slots["5"].Steps[0].Id=="delay","last profile, device, map and binding survive restart");
+    SetJournalEnabled(true);trace.Clear();WaitForTest(Run(binding,IntPtr.Zero,"5"));Check(trace.Count==2&&trace[0].Contains("NumPad")&&status.Text.StartsWith(Loc.T("Выполнено шагов: 1")),"physical runner completes assigned action without manual countdown");
+   }finally {state.PadPath=before.PadPath;state.PadKeys=before.PadKeys;state.Layout=before.Layout;state.Active=before.Active;state.Profiles=before.Profiles;padHandle=IntPtr.Zero;heldPad.Clear();DrawAll();Changed();}
+  }
+  Action<string> padProbe;
+  void OpenIsolatedPadTest(){
+   var parts=TupleDialog(Loc.T("Проверка внешнего NumPad"),440,490);var dlg=parts.Item1;var body=parts.Item2;
+   body.Children.Add(Wrap(Loc.T("Нажимай кнопки внешнего блока. Здесь они только подсвечиваются: макросы не запускаются, назначения не меняются.")));
+   var keys=Catalog.Keys(1);var seen=new HashSet<string>();var labels=new Dictionary<string,Border>();
+   var count=Text("0 / "+keys.Count,15,Ink,true);count.Margin=new Thickness(0,8,0,6);body.Children.Add(count);
+   var grid=new Grid();for(int i=0;i<4;i++)grid.ColumnDefinitions.Add(new ColumnDefinition());for(int i=0;i<6;i++)grid.RowDefinitions.Add(new RowDefinition{Height=new GridLength(38)});body.Children.Add(grid);
+   foreach(var key in keys){var tile=Card(Text(key.Label,12),"#303030","#474747",5);tile.Margin=new Thickness(2);Grid.SetRow(tile,key.Row);Grid.SetColumn(tile,key.Col);Grid.SetRowSpan(tile,key.Tall);Grid.SetColumnSpan(tile,key.Wide);grid.Children.Add(tile);labels[key.Id]=tile;}
+   var close=Btn(Loc.T("Готово"),()=>dlg.Close(),true);close.Margin=new Thickness(0,12,0,3);body.Children.Add(close);
+   var release=Btn(Loc.T("Вернуть Windows"),()=>{if(Ask(Loc.T("Режим «Только макросы»"),Loc.T("Внешний NumPad управляет только NumDeck. Вернуть его обычной клавиатурой Windows?"),Loc.T("Вернуть Windows"),dlg)){StopExclusive();dlg.Close();}});body.Children.Add(release);
+   padDialog=dlg;padProbe=id=>{if(id==null){count.Text=Loc.T("Соединение с NumPad прервано.");release.IsEnabled=false;return;}Border tile;if(labels.TryGetValue(id,out tile)){seen.Add(id);tile.Background=B("#29466A");tile.BorderBrush=B("#8CBEFD");count.Text=seen.Count+" / "+keys.Count+"  ·  "+keys.First(k=>k.Id==id).Label;}};
+   try{dlg.ShowDialog();}finally{padProbe=null;padDialog=null;}
+  }
+  internal void OpenPadWizard() {
+   if(running||closing||padSource==null||padDialog!=null)return;
+   if(exclusive!=null){if(exclusive.Ready&&!exclusive.Stopping)OpenIsolatedPadTest();else Notify(Loc.T("Настроить NumPad"),status.Text);return;}
+   var parts=TupleDialog(Loc.T("Настройка отдельного NumPad"),565,480);padDialog=parts.Item1;var body=parts.Item2;
+   body.Children.Add(Wrap(Loc.T("23 клавиши · сначала укажи основную клавиатуру, потом внешний блок. Макросы работают и в трее. Обычный ввод Windows не блокируется: исходная цифра тоже может попасть в активное окно."),12,Dim));
+   var prompt=Wrap("",15,Ink);prompt.Margin=new Thickness(0,12,0,10);body.Children.Add(prompt);
+   var test=new PadComparison();string candidate=null;IntPtr candidateHandle=IntPtr.Zero;
+   var map=StandardPad();var keys=Catalog.Keys(1);var list=new ComboBox{ItemsSource=keys.Select(k=>k.Label).ToList(),SelectedIndex=0};body.Children.Add(list);
+   string learnId=null,down=null;
+   var learn=Btn(Loc.T("Обучить выбранную клавишу"),()=>{learnId=keys[list.SelectedIndex].Id;down=null;prompt.Text=Loc.T("Нажми и отпусти соответствующую кнопку ВНЕШНЕГО блока.");});body.Children.Add(learn);
+   var apply=Btn(Loc.T("Включить назначения · 23 клавиши"),()=>{if(candidateHandle==IntPtr.Zero||ResolvePad(candidate)!=candidateHandle){prompt.Text=Loc.T("Устройство изменилось. Повтори проверку.");return;}state.ExclusivePad=false;state.PadPath=candidate;state.PadKeys=map;state.Layout=1;Changed();DrawAll();padDialog.Close();},true);body.Children.Add(apply);
+   var only=Btn(Loc.T("Только макросы · без ввода в Windows…"),()=>{
+    if(!Ask(Loc.T("Только внешний NumPad"), Loc.T("Windows перестанет видеть кнопки этого блока; их получит только NumDeck. Первое разрешение USB может запросить права администратора. Пока устройство разрешено для usbipd, оно доступно для USB/IP согласно правилам твоего брандмауэра. Повторные подключения уже разрешённого блока не требуют UAC. Выход возвращает блок Windows; разрешение общего доступа при этом сохраняется."), Loc.T("Подключить"),padDialog))return;
+    if(candidateHandle==IntPtr.Zero||ResolvePad(candidate)!=candidateHandle){prompt.Text=Loc.T("Устройство изменилось. Повтори проверку.");return;}
+    state.PadPath=candidate;state.PadKeys=map;state.Layout=1;Changed();DrawAll();padDialog.Close();window.Dispatcher.BeginInvoke(new Action(()=>BeginExclusive(true)));
+   });only.IsEnabled=false;body.Children.Add(only);
+   var off=Btn(Loc.T("Отключить физические назначения"),()=>{state.ExclusivePad=false;state.PadPath=null;state.PadKeys=null;Changed();padDialog.Close();});body.Children.Add(off);
+   Action refresh=()=>{bool ready=candidate!=null;only.IsEnabled=learn.IsEnabled=list.IsEnabled=apply.IsEnabled=ready;prompt.Text=ready?Loc.T("Устройство выбрано. Схема заполнена. При необходимости обучи нестандартные кнопки и нажми «Включить». Последняя проверенная клавиша показана здесь."):test.Stage==0?Loc.T("1/2: на ОСНОВНОЙ клавиатуре нажми и отпусти 5 в верхнем ряду, над буквами. Fn не нужен."):test.Stage==1?Loc.T("2/2: нажми и отпусти 5 на ОТДЕЛЬНОМ NumPad."):Loc.T("Источники не различены. Начни заново.");};
+   Action reset=()=>{test.Reset();candidate=null;candidateHandle=IntPtr.Zero;map=StandardPad();learnId=down=null;refresh();};
+   var retry=Btn(Loc.T("Начать заново"),reset);body.Children.Add(retry);padTopologyChanged=reset;
+   // The saved path was originally chosen with the two-device gesture; never guess by VID/PID.
+   if(padHandle!=IntPtr.Zero){candidate=state.PadPath;candidateHandle=padHandle;if(state.PadKeys!=null)map=new Dictionary<string,string>(state.PadKeys);}
+   refresh();training=(device,p)=>{
+    if(candidate==null){if(test.Sample(device,p.Scan,p.Flags,p.VKey)){if(test.Distinct){candidate=DevicePath(device);candidateHandle=device;}refresh();}return;}
+    if(device!=candidateHandle)return;
+    string code=PadCode(p.Scan,p.Flags,p.VKey);if(code==null)return;
+    if((p.Flags&1)==0){down=code;return;}if(down!=code)return;down=null;
+    if(learnId!=null){foreach(var old in map.Where(x=>x.Value==learnId).Select(x=>x.Key).ToArray())map.Remove(old);map[code]=learnId;learnId=null;}
+    string id;prompt.Text=map.TryGetValue(code,out id)?Loc.T("Распознана внешняя клавиша: ")+keys.First(k=>k.Id==id).Label:Loc.T("Код не назначен. Выбери плитку и нажми «Обучить».");
+   };
+   padDialog.PreviewKeyDown+=(s,e)=>{if(learnId!=null)e.Handled=true;};
+   padDialog.Deactivated+=(s,e)=>{test.LostFocus();down=null;};
+   try {if(!SetRegistration()){apply.IsEnabled=false;learn.IsEnabled=false;prompt.Text=Loc.T("Windows не разрешила регистрацию. Назначения не запущены.");}padDialog.ShowDialog();}
+   finally {training=null;padTopologyChanged=null;padDialog=null;SetRegistration();if(String.IsNullOrEmpty(state.PadPath))status.Text=Loc.T("Физические назначения отключены");}
+  }
+ }
+}

@@ -94,7 +94,7 @@
   </Style>
  </Window.Resources>
  <Grid x:Name="Workspace" Background="#2B2B2B">
-  <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="24"/></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="24"/></Grid.RowDefinitions>
   <Grid x:Name="DockSurface" ClipToBounds="True">
    <DockPanel x:Name="DockLayout" LastChildFill="True"/>
    <Grid x:Name="DockOverlay" Visibility="Collapsed" Background="#54202020"/>
@@ -158,10 +158,21 @@
   </Border>
  
   </Grid>
-  <Border Grid.Row="1" Background="#252525" BorderBrush="#1D1D1D" BorderThickness="0,1,0,0" Padding="12,0">
+  <Border x:Name="JournalDrawer" Grid.Row="1" Visibility="Collapsed" Height="146" Background="#22252A" BorderBrush="#424B58" BorderThickness="0,1,0,0" Padding="14,7">
+   <DockPanel><Grid DockPanel.Dock="Top" Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock Text="Журнал" Foreground="#C5D6EA" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    <Button Grid.Column="1" x:Name="JournalOff" Content="Выключить журнал" Height="23" Padding="8,0"/>
+   </Grid><Grid><TextBlock x:Name="JournalEmpty" Text="Журнал включён. Запусти действие или симуляцию." Foreground="#AAB4C1" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+    <ScrollViewer x:Name="JournalScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsControl x:Name="JournalEntries"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" Foreground="#D7DEE7" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+   </Grid></DockPanel>
+  </Border>
+  <Border Grid.Row="2" Background="#252525" BorderBrush="#1D1D1D" BorderThickness="0,1,0,0" Padding="12,0">
    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <TextBlock x:Name="Status" VerticalAlignment="Center" Text="Физический ввод выключен" Foreground="#AFAFAF" FontSize="11" TextTrimming="CharacterEllipsis"/>
     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="JournalToggle" Content="Журнал" Height="20" Padding="7,0" Margin="0,0,6,0" FontSize="11"/>
+     <Button x:Name="ChooseLanguage" Style="{StaticResource Control}" Content="Язык" ToolTip="Українська · English · Русский" AutomationProperties.Name="Язык" Height="20" Padding="7,0" Margin="0,0,6,0" FontSize="11"/>
+     <Button x:Name="TestNumPad" Style="{StaticResource Control}" Content="Настроить NumPad" Height="20" Padding="7,0" FontSize="11"/>
      <Button x:Name="UndoEdit" Style="{StaticResource Control}" Content="Отменить правку" Height="20" Padding="7,0" Margin="8,0,4,0" FontSize="11" AutomationProperties.Name="Отменить правку"/>
      <Button x:Name="RedoEdit" Style="{StaticResource Control}" Content="Повторить правку" Height="20" Padding="7,0" FontSize="11" AutomationProperties.Name="Повторить правку"/>
     </StackPanel>

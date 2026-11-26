@@ -27,28 +27,21 @@ namespace NumDeck {
    }
    var buttons=new StackPanel {Orientation=Orientation.Horizontal};Grid.SetColumn(buttons,1);caption.Children.Add(buttons);
    if(!dialog) {
-    buttons.Children.Add(CaptionButton("Свернуть","M2 7 H12",false,()=>SystemCommands.MinimizeWindow(window)));
-    var max=CaptionButton("Развернуть","M2 2 H12 V12 H2 Z",false,()=>{if(window.WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(window);else SystemCommands.MaximizeWindow(window);});
+    buttons.Children.Add(CaptionButton(Loc.T("Свернуть"),"M2 7 H12",false,()=>SystemCommands.MinimizeWindow(window)));
+    var max=CaptionButton(Loc.T("Развернуть"),"M2 2 H12 V12 H2 Z",false,()=>{if(window.WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(window);else SystemCommands.MaximizeWindow(window);});
     window.StateChanged+=(s,e)=>{
      bool restored=window.WindowState==WindowState.Maximized;
      max.Content=Glyph(restored?"M4 2 H12 V10 M2 4 H10 V12 H2 Z":"M2 2 H12 V12 H2 Z");
-     max.ToolTip=restored?"Восстановить":"Развернуть";AutomationProperties.SetName(max,(string)max.ToolTip);
+     max.ToolTip=restored?Loc.T("Восстановить"):Loc.T("Развернуть");AutomationProperties.SetName(max,(string)max.ToolTip);
      root.Margin=new Thickness(restored?6:0);
     };buttons.Children.Add(max);
    }
-   buttons.Children.Add(CaptionButton("Закрыть","M3 3 L11 11 M11 3 L3 11",true,()=>SystemCommands.CloseWindow(window)));
+   buttons.Children.Add(CaptionButton(Loc.T("Закрыть"),"M3 3 L11 11 M11 3 L3 11",true,()=>SystemCommands.CloseWindow(window)));
    Grid.SetRow(content,1);root.Children.Add(content);return root;
   }
-  static FrameworkElement Mark() {
-   var b=new Border {Width=17,Height=17,Background=Brush("#2A4160"),BorderBrush=Brush("#4B729D"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4)};
-   var g=new UniformGrid {Rows=2,Columns=2,Margin=new Thickness(2)};
-   for(int i=0;i<4;i++)g.Children.Add(new Border {Margin=new Thickness(1),Background=Brush(i==1?"#7CB7FF":"#CDDDEF"),CornerRadius=new CornerRadius(1)});
-   b.Child=g;return b;
-  }
-  internal static void SetIcon(Window window) {
-   var mark=Mark();mark.Measure(new Size(17,17));mark.Arrange(new Rect(0,0,17,17));
-   var pixels=new RenderTargetBitmap(34,34,192,192,PixelFormats.Pbgra32);pixels.Render(mark);pixels.Freeze();window.Icon=pixels;
-  }
+  static readonly BitmapFrame BrandImage=DeckBrand.WindowImage();
+  static FrameworkElement Mark(){return new Image {Source=BrandImage,Width=17,Height=17};}
+  internal static void SetIcon(Window window){window.Icon=BrandImage;}
   static System.Windows.Shapes.Path Glyph(string data) {return new System.Windows.Shapes.Path {Data=Geometry.Parse(data),Stroke=Brush("#DFDFDF"),StrokeThickness=1,Stretch=Stretch.None};}
   static Button CaptionButton(string name,string path,bool close,Action action) {
    var button=new Button {Content=Glyph(path),Width=42,Height=Height,ToolTip=name,Focusable=false};

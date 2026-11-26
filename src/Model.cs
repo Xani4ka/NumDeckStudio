@@ -35,6 +35,7 @@ namespace NumDeck {
     public SavedScenario(string name) {Id=Guid.NewGuid().ToString("N");Content=new Slot {Title=name};}
   }
   public sealed class Profile {
+    public bool OpenOnStartup {get;set;}
     public string Name {get;set;}
     public string Icon {get;set;}
     public string Color {get;set;}
@@ -44,6 +45,7 @@ namespace NumDeck {
     public Profile(string name,string icon,string color):this() {Name=name; Icon=icon; Color=color;}
   }
   public sealed class DockPreference {
+    internal DockPreference Copy(){return new DockPreference(Side,Width,Height);}
     public string Side {get;set;}
     public double Width {get;set;}
     public double Height {get;set;}
@@ -55,24 +57,28 @@ namespace NumDeck {
     public DockPreference InspectorDock {get;set;}
     public List<SavedScenario> Scenarios {get;set;}
     public string ActiveScenario {get;set;}
+    public string PadPath {get;set;}
+    public bool ExclusivePad {get;set;}
+    public Dictionary<string,string> PadKeys {get;set;}
     public int Layout {get;set;}
     public int Active {get;set;}
     public List<Profile> Profiles {get;set;}
     public StudioState() { Profiles=new List<Profile>(); Scenarios=new List<SavedScenario>(); ActionsDock=new DockPreference("Right",272,248); InspectorDock=new DockPreference("Bottom",332,224); }
     internal StudioState Copy() {
       return new StudioState {
-        Layout=Layout,Active=Active,ActiveScenario=ActiveScenario,
-        ActionsDock=new DockPreference(ActionsDock.Side,ActionsDock.Width,ActionsDock.Height),
-        InspectorDock=new DockPreference(InspectorDock.Side,InspectorDock.Width,InspectorDock.Height),
+        ExclusivePad=ExclusivePad,PadPath=PadPath,PadKeys=PadKeys==null?null:new Dictionary<string,string>(PadKeys),Layout=Layout,Active=Active,ActiveScenario=ActiveScenario,
+        ActionsDock=ActionsDock.Copy(),
+        InspectorDock=InspectorDock.Copy(),
         Profiles=Profiles.Select(p=>new Profile(p.Name,p.Icon,p.Color) {
-          Image=p.Image,Slots=p.Slots.ToDictionary(pair=>pair.Key,pair=>pair.Value.Copy(),p.Slots.Comparer)
+          OpenOnStartup=p.OpenOnStartup,Image=p.Image,Slots=p.Slots.ToDictionary(pair=>pair.Key,pair=>pair.Value.Copy(),p.Slots.Comparer)
         }).ToList(),
         Scenarios=Scenarios.Select(s=>new SavedScenario {Id=s.Id,Content=s.Content.Copy()}).ToList()
       };
     }
+    internal void SelectStartupProfile(){int pinned=Profiles.FindIndex(p=>p.OpenOnStartup);if(pinned>=0)Active=pinned;}
     public static StudioState Fresh() { return new StudioState { Profiles=new List<Profile> {
-      new Profile("Стрим", "cast", "#B097FF"), new Profile("Игры", "game", "#71DCCB"),
-      new Profile("Работа", "brief", "#84AAFB"), new Profile("Медиа", "music", "#F2A5CC") } }; }
+      new Profile(Loc.T("Стрим"), "cast", "#B097FF"), new Profile(Loc.T("Игры"), "game", "#71DCCB"),
+      new Profile(Loc.T("Работа"), "brief", "#84AAFB"), new Profile(Loc.T("Медиа"), "music", "#F2A5CC") } }; }
   }
   internal static class SettingsLease {
     internal static FileStream TryAcquire(string settingsFile) {
@@ -92,9 +98,9 @@ namespace NumDeck {
       if(!File.Exists(file)) return StudioState.Fresh();
       var value=Json.Deserialize<StudioState>(File.ReadAllText(file));
       if(value==null || value.Profiles==null || value.Profiles.Count==0 || value.Profiles.Any(p=>p==null || p.Slots==null || p.Slots.Values.Any(s=>s==null || s.Steps==null || s.Steps.Any(x=>x==null))))
-        throw new InvalidDataException("Нет профилей или повреждены назначения.");
+        throw new InvalidDataException(Loc.T("Нет профилей или повреждены назначения."));
       if(value.Scenarios==null)value.Scenarios=new List<SavedScenario>();
-      if(value.Scenarios.Any(x=>x==null||String.IsNullOrWhiteSpace(x.Id)||x.Content==null||x.Content.Steps==null||x.Content.Steps.Any(a=>a==null))||value.Scenarios.Select(x=>x.Id).Distinct().Count()!=value.Scenarios.Count)throw new InvalidDataException("Повреждена библиотека сценариев.");
+      if(value.Scenarios.Any(x=>x==null||String.IsNullOrWhiteSpace(x.Id)||x.Content==null||x.Content.Steps==null||x.Content.Steps.Any(a=>a==null))||value.Scenarios.Select(x=>x.Id).Distinct().Count()!=value.Scenarios.Count)throw new InvalidDataException(Loc.T("Повреждена библиотека сценариев."));
       value.Layout=value.Layout==1?1:0;
       if(value.Active<0 || value.Active>=value.Profiles.Count) value.Active=0;
       return value;
@@ -103,7 +109,7 @@ namespace NumDeck {
       Directory.CreateDirectory(Path.GetDirectoryName(file));
       string tmp=file+".tmp";
       File.WriteAllText(tmp,Json.Serialize(value));
-      if(File.Exists(file)) File.Replace(tmp,file,null);
+      if(File.Exists(file)) File.Replace(tmp,file,file+".previous");
       else File.Move(tmp,file);
     }
   }
@@ -128,14 +134,15 @@ namespace NumDeck {
     }
   }
   internal static class Catalog {
+    static Catalog(){}
     public const string Violet="#B097FF", Teal="#71DCCB", Blue="#86ABFF", Pink="#F4A4CF", Amber="#F1BD7B";
-    public static readonly string[] Layouts={"Классика · 17 клавиш", "Расширенный · 23 клавиши"};
+    public static readonly string[] Layouts={Loc.T("Классика · 17 клавиш"), Loc.T("Расширенный · 23 клавиши")};
     public static List<KeySpec> Keys(int layout) {
       var k=new List<KeySpec>();
       int r=0;
       if(layout==1) {
-        k.Add(new KeySpec("home","Домой",0,0)); k.Add(new KeySpec("tab","Tab",0,1));
-        k.Add(new KeySpec("mail","Почта",0,2)); k.Add(new KeySpec("calc","Кальк.",0,3)); r=1;
+        k.Add(new KeySpec("home",Loc.T("Домой"),0,0)); k.Add(new KeySpec("tab","Tab",0,1));
+        k.Add(new KeySpec("mail",Loc.T("Почта"),0,2)); k.Add(new KeySpec("calc",Loc.T("Кальк."),0,3)); r=1;
       }
       k.Add(new KeySpec("num","Num Lock",r,0)); k.Add(new KeySpec("div","/",r,1)); k.Add(new KeySpec("mul","*",r,2));
       k.Add(new KeySpec(layout==1?"back":"sub",layout==1?"Backspace":"−",r,3));
@@ -148,84 +155,85 @@ namespace NumDeck {
       return k;
     }
     public static readonly ActionDef[] Actions={
-      new ActionDef("app","Запуск","Открыть программу","launch",Blue,true,"Исполняемый файл (.exe)"),
-      new ActionDef("web","Запуск","Открыть сайт","globe",Blue,true,"Адрес HTTP(S)","https://"),
-      new ActionDef("file","Запуск","Открыть файл","clipboard",Blue,true,"Путь к файлу"),
-      new ActionDef("folder","Запуск","Открыть папку","brief",Blue,true,"Путь к папке"),
-      new ActionDef("builtin","Запуск","Приложение Windows","grid",Blue,true,"Приложение","Блокнот"),
-      new ActionDef("settings","Запуск","Параметры Windows","tune",Blue,true,"Раздел","Звук"),
-      new ActionDef("press","Ввод","Нажать клавишу","keyboard",Blue,true,"Одна клавиша","Enter"),
-      new ActionDef("hotkey","Ввод","Сочетание клавиш","keyboard",Blue,true,"Например Ctrl + Shift + S","Ctrl + Shift + S"),
-      new ActionDef("type","Ввод","Напечатать текст","clipboard",Blue,true,"Текст для активного окна"),
-      new ActionDef("clip","Ввод","Текст в буфер обмена","clipboard",Blue,true,"Текст для копирования"),
-      new ActionDef("copy","Ввод","Копировать выделенное","clipboard",Blue,true),
-      new ActionDef("paste","Ввод","Вставить из буфера","clipboard",Blue,true),
-      new ActionDef("undo","Ввод","Отменить действие","keyboard",Blue,true),
-      new ActionDef("selectall","Ввод","Выделить всё","keyboard",Blue,true),
-      new ActionDef("redo","Ввод","Повторить действие","keyboard",Blue,true),
-      new ActionDef("cuttext","Ввод","Вырезать выделенное","clipboard",Blue,true),
-      new ActionDef("pasteplain","Ввод","Вставить без форматирования","clipboard",Blue,true),
-      new ActionDef("savefile","Ввод","Сохранить документ","clipboard",Blue,true),
-      new ActionDef("printfile","Ввод","Печать","clipboard",Blue,true),
-      new ActionDef("capture","Окна и система","Снимок области экрана","grid",Amber,true),
-      new ActionDef("searchwin","Окна и система","Поиск Windows","search",Amber,true),
-      new ActionDef("taskview","Окна и система","Представление задач","layers",Amber,true),
-      new ActionDef("desktop","Окна и система","Показать рабочий стол","grid",Amber,true),
-      new ActionDef("windowleft","Окна и система","Закрепить окно слева","grid",Amber,true),
-      new ActionDef("windowright","Окна и система","Закрепить окно справа","grid",Amber,true),
-      new ActionDef("windowmax","Окна и система","Развернуть окно","up",Amber,true),
-      new ActionDef("windowdown","Окна и система","Восстановить / свернуть окно","down",Amber,true),
-      new ActionDef("clipboardhistory","Окна и система","История буфера Windows","clipboard",Amber,true),
-      new ActionDef("emojipanel","Окна и система","Панель эмодзи","grid",Amber,true),
-      new ActionDef("newdesktop","Окна и система","Новый виртуальный стол","layers",Amber,true),
-      new ActionDef("play","Медиа","Пауза / играть","play",Pink,true),
-      new ActionDef("previous","Медиа","Предыдущий трек","previous",Pink,true),
-      new ActionDef("next","Медиа","Следующий трек","next",Pink,true),
-      new ActionDef("stop","Медиа","Остановить воспроизведение","stop",Pink,true),
-      new ActionDef("volup","Медиа","Громче","increase",Pink,true),
-      new ActionDef("voldown","Медиа","Тише","decrease",Pink,true),
-      new ActionDef("mute","Медиа","Звук вкл. / выкл.","sound",Pink,true),
-      new ActionDef("newtab","Браузер","Новая вкладка","plus",Blue,true),
-      new ActionDef("closetab","Браузер","Закрыть вкладку","close",Blue,true),
-      new ActionDef("reopentab","Браузер","Вернуть вкладку","previous",Blue,true),
-      new ActionDef("address","Браузер","Перейти в адресную строку","globe",Blue,true),
-      new ActionDef("reload","Браузер","Обновить страницу","globe",Blue,true),
-      new ActionDef("findpage","Браузер","Найти на странице","search",Blue,true),
-      new ActionDef("tabnext","Браузер","Следующая вкладка","next",Blue,true),
-      new ActionDef("tabprev","Браузер","Предыдущая вкладка","previous",Blue,true),
-      new ActionDef("pageback","Браузер","Назад по страницам","previous",Blue,true),
-      new ActionDef("pageforward","Браузер","Вперёд по страницам","next",Blue,true),
-      new ActionDef("browserhistory","Браузер","История браузера","clock",Blue,true),
-      new ActionDef("browserdownloads","Браузер","Загрузки браузера","down",Blue,true),
-      new ActionDef("bookmarkpage","Браузер","Добавить в закладки","plus",Blue,true),
-      new ActionDef("pagezoomin","Браузер","Увеличить масштаб страницы","increase",Blue,true),
-      new ActionDef("pagezoomout","Браузер","Уменьшить масштаб страницы","decrease",Blue,true),
-      new ActionDef("pagezoomreset","Браузер","Сбросить масштаб страницы","tune",Blue,true),
-      new ActionDef("powershell","Код и команды","Код PowerShell","keyboard",Teal,true,"Код PowerShell","Write-Output 'Привет из PowerShell'"),
-      new ActionDef("cmdcommand","Код и команды","Команды CMD / Batch","keyboard",Teal,true,"Команды CMD","echo Hello from CMD"),
-      new ActionDef("pythoncode","Код и команды","Код Python","keyboard",Teal,true,"Код Python","print('Привет из Python')"),
-      new ActionDef("jscode","Код и команды","Код JavaScript (Node.js)","keyboard",Teal,true,"Код JavaScript","console.log('Привет из JavaScript');"),
-      new ActionDef("scriptfile","Код и команды","Запустить файл скрипта","launch",Teal,true,"Путь к скрипту"),
-      new ActionDef("consoleexe","Код и команды","Консольная программа с выводом","launch",Teal,true,"Путь к консольному .exe"),
-      new ActionDef("clipupper","Буфер и файлы","Буфер: в верхний регистр","clipboard",Blue,true),
-      new ActionDef("cliplower","Буфер и файлы","Буфер: в нижний регистр","clipboard",Blue,true),
-      new ActionDef("cliptrim","Буфер и файлы","Буфер: обрезать пробелы по краям","clipboard",Blue,true),
-      new ActionDef("clipreplace","Буфер и файлы","Буфер: найти и заменить","search",Blue,true,"Что искать"),
-      new ActionDef("clipdate","Буфер и файлы","Дата и время в буфер","clock",Blue,true,"Формат даты","yyyy-MM-dd HH:mm"),
-      new ActionDef("clipguid","Буфер и файлы","Создать UUID в буфер","clipboard",Blue,true),
-      new ActionDef("clipclear","Буфер и файлы","Очистить буфер обмена","close",Blue,true),
-      new ActionDef("mkdir","Буфер и файлы","Создать папку","brief",Blue,true,"Путь к новой папке"),
-      new ActionDef("createtext","Буфер и файлы","Создать текстовый файл","clipboard",Blue,true,"Путь к новому .txt"),
-      new ActionDef("delay","Сценарии","Задержка","clock",Teal,true,"Миллисекунды (0–30 000)","500"),
-      new ActionDef("profile","Сценарии","Сменить профиль","layers",Teal,true,"Имя профиля","Работа"),
-      new ActionDef("scene","Стрим","Сцена OBS","cast",Violet,false,"Имя сцены","Игровая сцена"),
-      new ActionDef("record","Стрим","Запись OBS","record",Violet,false,"Действие","Начать запись"),
-      new ActionDef("obsmic","Стрим","Микрофон OBS","mic",Violet,false,"Имя источника","Микрофон"),
-      new ActionDef("discord","Стрим","Микрофон Discord","mic",Violet,false,"Действие","Переключить микрофон")
+      new ActionDef("app",Loc.T("Запуск"),Loc.T("Открыть программу"),"launch",Blue,true,Loc.T("Программа или ярлык")),
+      new ActionDef("web",Loc.T("Запуск"),Loc.T("Открыть сайт"),"globe",Blue,true,Loc.T("Адрес HTTP(S)"),"https://"),
+      new ActionDef("file",Loc.T("Запуск"),Loc.T("Открыть файл"),"clipboard",Blue,true,Loc.T("Путь к файлу")),
+      new ActionDef("folder",Loc.T("Запуск"),Loc.T("Открыть папку"),"brief",Blue,true,Loc.T("Путь к папке")),
+      new ActionDef("builtin",Loc.T("Запуск"),Loc.T("Приложение Windows"),"grid",Blue,true,Loc.T("Приложение"),"Блокнот"),
+      new ActionDef("settings",Loc.T("Запуск"),Loc.T("Параметры Windows"),"tune",Blue,true,Loc.T("Раздел"),SettingsHome),
+      new ActionDef("press",Loc.T("Ввод"),Loc.T("Нажать клавишу"),"keyboard",Blue,true,Loc.T("Одна клавиша"),"Enter"),
+      new ActionDef("hotkey",Loc.T("Ввод"),Loc.T("Сочетание клавиш"),"keyboard",Blue,true,Loc.T("Например Ctrl + Shift + S"),"Ctrl + Shift + S"),
+      new ActionDef("type",Loc.T("Ввод"),Loc.T("Напечатать текст"),"clipboard",Blue,true,Loc.T("Текст для активного окна")),
+      new ActionDef("clip",Loc.T("Ввод"),Loc.T("Текст в буфер обмена"),"clipboard",Blue,true,Loc.T("Текст для копирования")),
+      new ActionDef("copy",Loc.T("Ввод"),Loc.T("Копировать выделенное"),"clipboard",Blue,true),
+      new ActionDef("paste",Loc.T("Ввод"),Loc.T("Вставить из буфера"),"clipboard",Blue,true),
+      new ActionDef("undo",Loc.T("Ввод"),Loc.T("Отменить действие"),"keyboard",Blue,true),
+      new ActionDef("selectall",Loc.T("Ввод"),Loc.T("Выделить всё"),"keyboard",Blue,true),
+      new ActionDef("redo",Loc.T("Ввод"),Loc.T("Повторить действие"),"keyboard",Blue,true),
+      new ActionDef("cuttext",Loc.T("Ввод"),Loc.T("Вырезать выделенное"),"clipboard",Blue,true),
+      new ActionDef("pasteplain",Loc.T("Ввод"),Loc.T("Вставить без форматирования"),"clipboard",Blue,true),
+      new ActionDef("savefile",Loc.T("Ввод"),Loc.T("Сохранить документ"),"clipboard",Blue,true),
+      new ActionDef("printfile",Loc.T("Ввод"),Loc.T("Печать"),"clipboard",Blue,true),
+      new ActionDef("capture",Loc.T("Окна и система"),Loc.T("Снимок области экрана"),"grid",Amber,true),
+      new ActionDef("searchwin",Loc.T("Окна и система"),Loc.T("Поиск Windows"),"search",Amber,true),
+      new ActionDef("taskview",Loc.T("Окна и система"),Loc.T("Представление задач"),"layers",Amber,true),
+      new ActionDef("desktop",Loc.T("Окна и система"),Loc.T("Показать рабочий стол"),"grid",Amber,true),
+      new ActionDef("windowleft",Loc.T("Окна и система"),Loc.T("Закрепить окно слева"),"grid",Amber,true),
+      new ActionDef("windowright",Loc.T("Окна и система"),Loc.T("Закрепить окно справа"),"grid",Amber,true),
+      new ActionDef("windowmax",Loc.T("Окна и система"),Loc.T("Развернуть окно"),"up",Amber,true),
+      new ActionDef("windowdown",Loc.T("Окна и система"),Loc.T("Восстановить / свернуть окно"),"down",Amber,true),
+      new ActionDef("clipboardhistory",Loc.T("Окна и система"),Loc.T("История буфера Windows"),"clipboard",Amber,true),
+      new ActionDef("emojipanel",Loc.T("Окна и система"),Loc.T("Панель эмодзи"),"grid",Amber,true),
+      new ActionDef("newdesktop",Loc.T("Окна и система"),Loc.T("Новый виртуальный стол"),"layers",Amber,true),
+      new ActionDef("play",Loc.T("Медиа"),Loc.T("Пауза / играть"),"play",Pink,true),
+      new ActionDef("previous",Loc.T("Медиа"),Loc.T("Предыдущий трек"),"previous",Pink,true),
+      new ActionDef("next",Loc.T("Медиа"),Loc.T("Следующий трек"),"next",Pink,true),
+      new ActionDef("stop",Loc.T("Медиа"),Loc.T("Остановить воспроизведение"),"stop",Pink,true),
+      new ActionDef("volup",Loc.T("Медиа"),Loc.T("Громче"),"increase",Pink,true),
+      new ActionDef("voldown",Loc.T("Медиа"),Loc.T("Тише"),"decrease",Pink,true),
+      new ActionDef("mute",Loc.T("Медиа"),Loc.T("Звук вкл. / выкл."),"sound",Pink,true),
+      new ActionDef("newtab",Loc.T("Браузер"),Loc.T("Новая вкладка"),"plus",Blue,true),
+      new ActionDef("closetab",Loc.T("Браузер"),Loc.T("Закрыть вкладку"),"close",Blue,true),
+      new ActionDef("reopentab",Loc.T("Браузер"),Loc.T("Вернуть вкладку"),"previous",Blue,true),
+      new ActionDef("address",Loc.T("Браузер"),Loc.T("Перейти в адресную строку"),"globe",Blue,true),
+      new ActionDef("reload",Loc.T("Браузер"),Loc.T("Обновить страницу"),"globe",Blue,true),
+      new ActionDef("findpage",Loc.T("Браузер"),Loc.T("Найти на странице"),"search",Blue,true),
+      new ActionDef("tabnext",Loc.T("Браузер"),Loc.T("Следующая вкладка"),"next",Blue,true),
+      new ActionDef("tabprev",Loc.T("Браузер"),Loc.T("Предыдущая вкладка"),"previous",Blue,true),
+      new ActionDef("pageback",Loc.T("Браузер"),Loc.T("Назад по страницам"),"previous",Blue,true),
+      new ActionDef("pageforward",Loc.T("Браузер"),Loc.T("Вперёд по страницам"),"next",Blue,true),
+      new ActionDef("browserhistory",Loc.T("Браузер"),Loc.T("История браузера"),"clock",Blue,true),
+      new ActionDef("browserdownloads",Loc.T("Браузер"),Loc.T("Загрузки браузера"),"down",Blue,true),
+      new ActionDef("bookmarkpage",Loc.T("Браузер"),Loc.T("Добавить в закладки"),"plus",Blue,true),
+      new ActionDef("pagezoomin",Loc.T("Браузер"),Loc.T("Увеличить масштаб страницы"),"increase",Blue,true),
+      new ActionDef("pagezoomout",Loc.T("Браузер"),Loc.T("Уменьшить масштаб страницы"),"decrease",Blue,true),
+      new ActionDef("pagezoomreset",Loc.T("Браузер"),Loc.T("Сбросить масштаб страницы"),"tune",Blue,true),
+      new ActionDef("powershell",Loc.T("Код и команды"),Loc.T("Код PowerShell"),"keyboard",Teal,true,Loc.T("Код PowerShell"),Loc.T("Write-Output 'Привет из PowerShell'")),
+      new ActionDef("cmdcommand",Loc.T("Код и команды"),Loc.T("Команды CMD / Batch"),"keyboard",Teal,true,Loc.T("Команды CMD"),"echo Hello from CMD"),
+      new ActionDef("pythoncode",Loc.T("Код и команды"),Loc.T("Код Python"),"keyboard",Teal,true,Loc.T("Код Python"),Loc.T("print('Привет из Python')")),
+      new ActionDef("jscode",Loc.T("Код и команды"),Loc.T("Код JavaScript (Node.js)"),"keyboard",Teal,true,Loc.T("Код JavaScript"),Loc.T("console.log('Привет из JavaScript');")),
+      new ActionDef("scriptfile",Loc.T("Код и команды"),Loc.T("Запустить файл скрипта"),"launch",Teal,true,Loc.T("Путь к скрипту")),
+      new ActionDef("consoleexe",Loc.T("Код и команды"),Loc.T("Консольная программа с выводом"),"launch",Teal,true,Loc.T("Путь к консольному .exe")),
+      new ActionDef("clipupper",Loc.T("Буфер и файлы"),Loc.T("Буфер: в верхний регистр"),"clipboard",Blue,true),
+      new ActionDef("cliplower",Loc.T("Буфер и файлы"),Loc.T("Буфер: в нижний регистр"),"clipboard",Blue,true),
+      new ActionDef("cliptrim",Loc.T("Буфер и файлы"),Loc.T("Буфер: обрезать пробелы по краям"),"clipboard",Blue,true),
+      new ActionDef("clipreplace",Loc.T("Буфер и файлы"),Loc.T("Буфер: найти и заменить"),"search",Blue,true,Loc.T("Что искать")),
+      new ActionDef("clipdate",Loc.T("Буфер и файлы"),Loc.T("Дата и время в буфер"),"clock",Blue,true,Loc.T("Формат даты"),"yyyy-MM-dd HH:mm"),
+      new ActionDef("clipguid",Loc.T("Буфер и файлы"),Loc.T("Создать UUID в буфер"),"clipboard",Blue,true),
+      new ActionDef("clipclear",Loc.T("Буфер и файлы"),Loc.T("Очистить буфер обмена"),"close",Blue,true),
+      new ActionDef("mkdir",Loc.T("Буфер и файлы"),Loc.T("Создать папку"),"brief",Blue,true,Loc.T("Путь к новой папке")),
+      new ActionDef("createtext",Loc.T("Буфер и файлы"),Loc.T("Создать текстовый файл"),"clipboard",Blue,true,Loc.T("Путь к новому .txt")),
+      new ActionDef("delay",Loc.T("Сценарии"),Loc.T("Задержка"),"clock",Teal,true,Loc.T("Миллисекунды (0-30 000)"),"500"),
+      new ActionDef("profile",Loc.T("Сценарии"),Loc.T("Сменить профиль"),"layers",Teal,true,Loc.T("Имя профиля"),Loc.T("Работа")),
+      new ActionDef("scene",Loc.T("Стрим"),Loc.T("Сцена OBS"),"cast",Violet,false,Loc.T("Имя сцены"),Loc.T("Игровая сцена")),
+      new ActionDef("record",Loc.T("Стрим"),Loc.T("Запись OBS"),"record",Violet,false,Loc.T("Действие"),Loc.T("Начать запись")),
+      new ActionDef("obsmic",Loc.T("Стрим"),Loc.T("Микрофон OBS"),"mic",Violet,false,Loc.T("Имя источника"),Loc.T("Микрофон")),
+      new ActionDef("discord",Loc.T("Стрим"),Loc.T("Микрофон Discord"),"mic",Violet,false,Loc.T("Действие"),Loc.T("Переключить микрофон"))
     };
     public static readonly string[] Builtins={"Блокнот","Калькулятор","Проводник"};
-    public static readonly string[] Settings={"Звук","Микшер громкости","Экран","Bluetooth","Сеть и Интернет","Приложения"};
-    public static readonly string[] SettingsUris={"ms-settings:sound","ms-settings:apps-volume","ms-settings:display","ms-settings:bluetooth","ms-settings:network-status","ms-settings:appsfeatures"};
+    public const string SettingsHome="Главная страница";
+    public static readonly string[] Settings={SettingsHome,"Звук","Микшер громкости","Экран","Bluetooth","Сеть и Интернет","Приложения"};
+    public static readonly string[] SettingsUris={"ms-settings:","ms-settings:sound","ms-settings:apps-volume","ms-settings:display","ms-settings:bluetooth","ms-settings:network-status","ms-settings:appsfeatures"};
     public static readonly Dictionary<string,string> PresetKeys=new Dictionary<string,string> {{"copy","Ctrl + C"},{"paste","Ctrl + V"},{"undo","Ctrl + Z"},{"desktop","Win + D"},
       {"selectall","Ctrl + A"},{"redo","Ctrl + Y"},{"capture","Win + Shift + S"},{"searchwin","Win + S"},{"taskview","Win + Tab"},
       {"cuttext","Ctrl + X"},{"pasteplain","Ctrl + Shift + V"},{"savefile","Ctrl + S"},{"printfile","Ctrl + P"},
@@ -236,53 +244,55 @@ namespace NumDeck {
       {"browserhistory","Ctrl + H"},{"browserdownloads","Ctrl + J"},{"bookmarkpage","Ctrl + D"},
       {"pagezoomin","Ctrl + Equals"},{"pagezoomout","Ctrl + Minus"},{"pagezoomreset","Ctrl + 0"}};
     public static bool SendsKeys(string id) {return id!=null&&(id=="hotkey"||id=="press"||id=="type"||PresetKeys.ContainsKey(id));}
-    public static readonly ActionDef ScenarioReference=new ActionDef("scenario-ref","Сценарии","Запустить сценарий","layers",Teal,true);
+    public static readonly ActionDef ScenarioReference=new ActionDef("scenario-ref",Loc.T("Сценарии"),Loc.T("Запустить сценарий"),"layers",Teal,true);
     public static ActionDef Find(string id) {return id==ScenarioReference.Id?ScenarioReference:Actions.FirstOrDefault(a=>a.Id==id);}
     public static readonly Recipe[] Recipes={
-      new Recipe("Начало стрима","СТРИМ","Открыть OBS, подождать и выбрать сцену.","cast",Violet,new Step("app",""),new Step("delay","1500"),new Step("scene","Скоро начнём")),
-      new Recipe("Ушёл на паузу","СТРИМ","Сменить сцену и переключить микрофон OBS.","mic",Violet,new Step("scene","Пауза"),new Step("obsmic","Микрофон")),
-      new Recipe("Записать геймплей","ИГРЫ","Переключиться на игровую сцену и начать запись OBS.","game",Teal,new Step("scene","Игровая сцена"),new Step("record","Начать запись")),
-      new Recipe("Тихий режим","МЕДИА","Пауза и переключатель системного звука. Если звука не было, он включится.","sound",Pink,new Step("play",""),new Step("mute","")),
-      new Recipe("Рабочий старт","РАБОТА","Перейти в профиль «Работа» и открыть сайт. Адрес можно заменить.","brief",Blue,new Step("profile","Работа"),new Step("web","https://example.com/")),
-      new Recipe("Быстрый ответ","РАБОТА","Скопировать заготовку, чтобы вставить её вручную.","clipboard",Blue,new Step("clip","Привет! Сейчас посмотрю и отвечу.")),
-      new Recipe("Два шага тише","МЕДИА","Два нажатия «Тише» с короткой паузой между ними.","decrease",Pink,new Step("voldown",""),new Step("delay","350"),new Step("voldown","")),
-      new Recipe("Снимок экрана","УТИЛИТЫ","Отправляет Win + Shift + S в выбранное окно.","keyboard",Amber,new Step("hotkey","Win + Shift + S")),
-      new Recipe("Буфер → вставка","РАБОТА","Готовит текст в буфере и вставляет в выбранное окно.","clipboard",Blue,new Step("clip","Привет!"),new Step("paste","")),
-      new Recipe("Открыть микшер","УТИЛИТЫ","Сразу открывает микшер громкости Windows.","tune",Blue,new Step("settings","Микшер громкости")),
-      new Recipe("Дата → вставка","УТИЛИТЫ","Записывает дату и время в буфер и вставляет их в выбранное окно.","clock",Amber,new Step("clipdate","yyyy-MM-dd HH:mm"),new Step("paste","")),
-      new Recipe("Убрать пробелы по краям","УТИЛИТЫ","Копирует выделенное и убирает наружные пробелы. Результат остаётся в буфере.","clipboard",Blue,new Step("copy",""),new Step("delay","200"),new Step("cliptrim","")),
-      new Recipe("Вывод PowerShell → буфер","КОД","Запрашивает текущее время. Результат идёт в журнал и буфер.","keyboard",Teal,new Step("powershell","Get-Date -Format 'yyyy-MM-dd HH:mm:ss'") {CopyOutput=true}),
-      new Recipe("Блокнот","УТИЛИТЫ","Запускает Блокнот Windows без поиска .exe.","launch",Blue,new Step("builtin","Блокнот")),
-      new Recipe("Вернуться в игру","ИГРЫ","Перейти в профиль «Игры» и добавить шаг для микрофона Discord.","game",Teal,new Step("profile","Игры"),new Step("discord","Переключить микрофон"))
+      new Recipe(Loc.T("Начало стрима"),Loc.T("СТРИМ"),Loc.T("Открыть OBS, подождать и выбрать сцену."),"cast",Violet,new Step("app",""),new Step("delay","1500"),new Step("scene",Loc.T("Скоро начнём"))),
+      new Recipe(Loc.T("Ушёл на паузу"),Loc.T("СТРИМ"),Loc.T("Сменить сцену и переключить микрофон OBS."),"mic",Violet,new Step("scene",Loc.T("Пауза")),new Step("obsmic",Loc.T("Микрофон"))),
+      new Recipe(Loc.T("Записать геймплей"),Loc.T("ИГРЫ"),Loc.T("Переключиться на игровую сцену и начать запись OBS."),"game",Teal,new Step("scene",Loc.T("Игровая сцена")),new Step("record",Loc.T("Начать запись"))),
+      new Recipe(Loc.T("Тихий режим"),Loc.T("МЕДИА"),Loc.T("Пауза и переключатель системного звука. Если звука не было, он включится."),"sound",Pink,new Step("play",""),new Step("mute","")),
+      new Recipe(Loc.T("Рабочий старт"),Loc.T("РАБОТА"),Loc.T("Перейти в профиль «Работа» и открыть сайт. Адрес можно заменить."),"brief",Blue,new Step("profile",Loc.T("Работа")),new Step("web","https://example.com/")),
+      new Recipe(Loc.T("Быстрый ответ"),Loc.T("РАБОТА"),Loc.T("Скопировать заготовку, чтобы вставить её вручную."),"clipboard",Blue,new Step("clip",Loc.T("Привет! Сейчас посмотрю и отвечу."))),
+      new Recipe(Loc.T("Два шага тише"),Loc.T("МЕДИА"),Loc.T("Два нажатия «Тише» с короткой паузой между ними."),"decrease",Pink,new Step("voldown",""),new Step("delay","350"),new Step("voldown","")),
+      new Recipe(Loc.T("Снимок экрана"),Loc.T("УТИЛИТЫ"),Loc.T("Отправляет Win + Shift + S в выбранное окно."),"keyboard",Amber,new Step("hotkey","Win + Shift + S")),
+      new Recipe(Loc.T("Буфер → вставка"),Loc.T("РАБОТА"),Loc.T("Готовит текст в буфере и вставляет в выбранное окно."),"clipboard",Blue,new Step("clip",Loc.T("Привет!")),new Step("paste","")),
+      new Recipe(Loc.T("Открыть микшер"),Loc.T("УТИЛИТЫ"),Loc.T("Сразу открывает микшер громкости Windows."),"tune",Blue,new Step("settings","Микшер громкости")),
+      new Recipe(Loc.T("Дата → вставка"),Loc.T("УТИЛИТЫ"),Loc.T("Записывает дату и время в буфер и вставляет их в выбранное окно."),"clock",Amber,new Step("clipdate","yyyy-MM-dd HH:mm"),new Step("paste","")),
+      new Recipe(Loc.T("Убрать пробелы по краям"),Loc.T("УТИЛИТЫ"),Loc.T("Копирует выделенное и убирает наружные пробелы. Результат остаётся в буфере."),"clipboard",Blue,new Step("copy",""),new Step("delay","200"),new Step("cliptrim","")),
+      new Recipe(Loc.T("Вывод PowerShell → буфер"),Loc.T("КОД"),Loc.T("Запрашивает текущее время. Результат идёт в журнал и буфер."),"keyboard",Teal,new Step("powershell","Get-Date -Format 'yyyy-MM-dd HH:mm:ss'") {CopyOutput=true}),
+      new Recipe(Loc.T("Блокнот"),Loc.T("УТИЛИТЫ"),Loc.T("Запускает Блокнот Windows без поиска .exe."),"launch",Blue,new Step("builtin","Блокнот")),
+      new Recipe(Loc.T("Вернуться в игру"),Loc.T("ИГРЫ"),Loc.T("Перейти в профиль «Игры» и добавить шаг для микрофона Discord."),"game",Teal,new Step("profile",Loc.T("Игры")),new Step("discord",Loc.T("Переключить микрофон")))
     };
+    internal static bool IsShortcut(string path){return path!=null&&(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)||path.EndsWith(".url",StringComparison.OrdinalIgnoreCase));}
     static bool Absolute(string value) {
       return value.Length>=3&&((Char.IsLetter(value[0])&&value[1]==':'&&(value[2]=='\\'||value[2]=='/'))||value.StartsWith(@"\\",StringComparison.Ordinal));
     }
     public static string Validate(Step step, HashSet<string> profileNames) {
       var def=Find(step.Id);
-      if(def==null) return "Неизвестное действие.";
-      if(!def.Real) return def.Name+": пока доступно только в симуляции.";
+      if(def==null) return Loc.T("Неизвестное действие.");
+      if(!def.Real) return def.Name+Loc.T(": пока доступно только в симуляции.");
       if(CommandActions.IsCommand(step.Id))return CommandActions.Validate(step);
       if(UtilityActions.IsUtility(step.Id))return UtilityActions.Validate(step);
       string value=(step.Value??"").Trim();
       switch(step.Id) {
         case "app":
-          if(!Absolute(value)||!File.Exists(value)||!String.Equals(Path.GetExtension(value),".exe",StringComparison.OrdinalIgnoreCase)) return "Выбери существующий файл .exe.";
-          if(!String.IsNullOrWhiteSpace(step.WorkingFolder)&&(!Absolute(step.WorkingFolder.Trim())||!Directory.Exists(step.WorkingFolder.Trim())))return "Укажи существующую рабочую папку.";
-          if((step.Arguments??"").IndexOfAny(new[]{'\r','\n','\0'})>=0)return "Аргументы должны занимать одну строку.";break;
-        case "file": if(!Absolute(value)||!File.Exists(value))return "Выбери существующий файл.";break;
-        case "folder": if(!Absolute(value)||!Directory.Exists(value))return "Выбери существующую папку.";break;
-        case "builtin": if(!Builtins.Contains(value))return "Выбери приложение из списка.";break;
-        case "settings": if(!Settings.Contains(value))return "Выбери раздел настроек из списка.";break;
+          if(!Absolute(value)||!File.Exists(value)||(!IsShortcut(value)&&!value.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)))return Loc.T("Выбери программу (.exe) или ярлык (.lnk, .url).");
+          if(IsShortcut(value)&&(!String.IsNullOrWhiteSpace(step.Arguments)||!String.IsNullOrWhiteSpace(step.WorkingFolder)))return Loc.T("Для ярлыка очисти аргументы и рабочую папку: используются свойства самого ярлыка.");
+          if(!String.IsNullOrWhiteSpace(step.WorkingFolder)&&(!Absolute(step.WorkingFolder.Trim())||!Directory.Exists(step.WorkingFolder.Trim())))return Loc.T("Укажи существующую рабочую папку.");
+          if((step.Arguments??"").IndexOfAny(new[]{'\r','\n','\0'})>=0)return Loc.T("Аргументы должны занимать одну строку.");break;
+        case "file": if(!Absolute(value)||!File.Exists(value))return Loc.T("Выбери существующий файл.");break;
+        case "folder": if(!Absolute(value)||!Directory.Exists(value))return Loc.T("Выбери существующую папку.");break;
+        case "builtin": if(!Builtins.Contains(value))return Loc.T("Выбери приложение из списка.");break;
+        case "settings": if(!Settings.Contains(value))return Loc.T("Выбери раздел настроек из списка.");break;
         case "press":
-          ushort[] parsed;if(!MacroKeys.TryParse(value,true,out parsed))return "Введи одну клавишу: Ctrl, Enter или F5.";break;
+          ushort[] parsed;if(!MacroKeys.TryParse(value,true,out parsed))return Loc.T("Введи одну клавишу: Ctrl, Enter или F5.");break;
         case "hotkey":
-          List<ushort[]> chords;if(!MacroKeys.TrySequence(value,out chords))return "Запиши сочетание. Несколько сочетаний разделяются точкой с запятой.";break;
-        case "type": if(String.IsNullOrEmpty(step.Value)||step.Value.Length>4096||step.Value.Any(c=>Char.IsControl(c)&&c!='\n'&&c!='\r'&&c!='\t'))return "Добавь текст до 4096 символов, без управляющих символов.";break;
-        case "web": Uri uri; if(!Uri.TryCreate(value,UriKind.Absolute,out uri) || (uri.Scheme!="https" && uri.Scheme!="http") || String.IsNullOrWhiteSpace(uri.Host)) return "Введи корректный HTTP(S)-адрес."; break;
-        case "clip": if(String.IsNullOrWhiteSpace(value)) return "Добавь текст для буфера обмена."; break;
-        case "delay": int ms; if(!Int32.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out ms) || ms<0 || ms>30000) return "Задержка должна быть от 0 до 30 000 мс."; break;
-        case "profile": if(!profileNames.Contains(value)) return "Профиль «"+value+"» не найден."; break;
+          List<ushort[]> chords;if(!MacroKeys.TrySequence(value,out chords))return Loc.T("Запиши сочетание. Несколько сочетаний разделяются точкой с запятой.");break;
+        case "type": if(String.IsNullOrEmpty(step.Value)||step.Value.Length>4096||step.Value.Any(c=>Char.IsControl(c)&&c!='\n'&&c!='\r'&&c!='\t'))return Loc.T("Добавь текст до 4096 символов, без управляющих символов.");break;
+        case "web": Uri uri; if(!Uri.TryCreate(value,UriKind.Absolute,out uri) || (uri.Scheme!="https" && uri.Scheme!="http") || String.IsNullOrWhiteSpace(uri.Host)) return Loc.T("Введи корректный HTTP(S)-адрес."); break;
+        case "clip": if(String.IsNullOrWhiteSpace(value)) return Loc.T("Добавь текст для буфера обмена."); break;
+        case "delay": int ms; if(!Int32.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out ms) || ms<0 || ms>30000) return Loc.T("Задержка должна быть от 0 до 30 000 мс."); break;
+        case "profile": if(!profileNames.Contains(value)) return Loc.T("Профиль «")+value+Loc.T("» не найден."); break;
       }
       return null;
     }

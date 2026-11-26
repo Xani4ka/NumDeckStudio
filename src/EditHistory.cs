@@ -46,8 +46,8 @@ namespace NumDeck {
   }
   void RefreshHistory() {
    if(undoButton==null)return;
-   SetHistoryButton(undoButton,undoEdits,"Отменить правку","Ctrl+Z");
-   SetHistoryButton(redoButton,redoEdits,"Повторить правку","Ctrl+Y");
+   SetHistoryButton(undoButton,undoEdits,Loc.T("Отменить правку"),"Ctrl+Z");
+   SetHistoryButton(redoButton,redoEdits,Loc.T("Повторить правку"),"Ctrl+Y");
   }
   void SetHistoryButton(Button button,List<EditEntry> entries,string text,string shortcut) {
    button.IsEnabled=!running&&!closing&&entries.Count>0;
@@ -63,10 +63,10 @@ namespace NumDeck {
    state.Active=edit.State.Active;state.ActiveScenario=edit.State.ActiveScenario;
    carriedSlot=edit.Clipboard;selected=edit.Key;
    bool changeMode=mode!=edit.Mode;mode=edit.Mode;
-   trace.Clear();canvasSlot=null;canvasSelection=null;inspectorSlot=null;inspectorStep=0;
+   canvasSlot=null;canvasSelection=null;inspectorSlot=null;inspectorStep=0;
    if(changeMode)LayoutDocks();
    Changed();DrawAll();
-   status.Text=(redo?"Повторено: ":"Отменено: ")+edit.Label;
+   status.Text=(redo?Loc.T("Повторено: "):Loc.T("Отменено: "))+edit.Label;
    return true;
   }
   internal void VerifyEditHistory() {
@@ -86,11 +86,11 @@ namespace NumDeck {
    Check(ApplyHistory(false)&&HasTile("2")&&!HasTile("3"),"undo move restores both slots");
    DeleteTile("2");Check(!HasTile("2")&&!redoButton.IsEnabled,"new edit discards redo history");
    Check(ApplyHistory(false)&&HasTile("2"),"undo tile deletion");
-   TileSlot.Title="Подписанная клавиша";TileSlot.Icon="globe";
+   TileSlot.Title=Loc.T("Подписанная клавиша");TileSlot.Icon="globe";
    ClearTileActions("2");
-   Check(TileSlot.Steps.Count==0&&TileSlot.Title=="Подписанная клавиша"&&TileSlot.Icon=="globe","clear actions preserves tile appearance");
+   Check(TileSlot.Steps.Count==0&&TileSlot.Title==Loc.T("Подписанная клавиша")&&TileSlot.Icon=="globe","clear actions preserves tile appearance");
    Check(ApplyHistory(false)&&TileSlot.Steps.Count==2&&TileSlot.Icon=="globe","undo clear actions keeps tile appearance");
-   var scenario=CreateScenario("Проверка истории");
+   var scenario=CreateScenario(Loc.T("Проверка истории"));
    AddStep(Catalog.Find("delay"));AddStep(configured);Move(Current,1,0);
    Check(Current.Steps[0].Id==configured.Id&&ApplyHistory(false)&&Current.Steps[0].Id=="delay","undo canvas reorder");
    Check(ApplyHistory(true)&&Current.Steps[0].Id==configured.Id,"redo canvas reorder");

@@ -10,32 +10,32 @@ namespace NumDeck {
   const string TileDrag="NumDeck.Binding";
   Slot carriedSlot;
   bool HasTile(string id) {Slot slot;return Profile.Slots.TryGetValue(id,out slot)&&slot!=null&&(slot.Steps.Count>0||!String.IsNullOrWhiteSpace(slot.Title)||!String.IsNullOrWhiteSpace(slot.Icon)||!String.IsNullOrWhiteSpace(slot.Image));}
-  void ApplyTileEdit(string id,string message) {selected=id;trace.Clear();Changed();PaintKeys();DrawInspector();status.Text=message;}
+  void ApplyTileEdit(string id,string message) {selected=id;Changed();PaintKeys();DrawInspector();status.Text=message;}
   bool MoveTile(string from,string to,bool copy) {
    if(running||mode!=WorkspaceMode.Keys||from==to||!HasTile(from))return false;
    var source=Profile.Slots[from];Slot target;Profile.Slots.TryGetValue(to,out target);
-   if(copy&&HasTile(to)&&!Ask("Заменить назначение?","На этой клавише уже есть назначение.","Заменить"))return false;
-   RecordEdit(copy?"Скопировать назначение":target==null?"Переместить назначение":"Поменять назначения местами");
+   if(copy&&HasTile(to)&&!Ask(Loc.T("Заменить назначение?"),Loc.T("На этой клавише уже есть назначение."),Loc.T("Заменить")))return false;
+   RecordEdit(copy?Loc.T("Скопировать назначение"):target==null?Loc.T("Переместить назначение"):Loc.T("Поменять назначения местами"));
    if(copy)Profile.Slots[to]=source.Copy();
    else {Profile.Slots[to]=source;if(target==null)Profile.Slots.Remove(from);else Profile.Slots[from]=target;}
-   ApplyTileEdit(to,copy?"Назначение скопировано":target==null?"Назначение перемещено":"Назначения поменялись местами");return true;
+   ApplyTileEdit(to,copy?Loc.T("Назначение скопировано"):target==null?Loc.T("Назначение перемещено"):Loc.T("Назначения поменялись местами"));return true;
   }
   void CopyTile(string id,bool cut) {
    if(running||!HasTile(id))return;
-   if(cut)RecordEdit("Вырезать назначение");
-   carriedSlot=Profile.Slots[id].Copy();if(cut){Profile.Slots.Remove(id);ApplyTileEdit(id,"Назначение вырезано · выбери другую клавишу");}else status.Text="Назначение скопировано";
+   if(cut)RecordEdit(Loc.T("Вырезать назначение"));
+   carriedSlot=Profile.Slots[id].Copy();if(cut){Profile.Slots.Remove(id);ApplyTileEdit(id,Loc.T("Назначение вырезано · выбери другую клавишу"));}else status.Text=Loc.T("Назначение скопировано");
   }
   void PasteTile(string id) {
    if(running||carriedSlot==null)return;
-   if(HasTile(id)&&!Ask("Заменить назначение?","Будут заменены действия, подпись и значок клавиши.","Вставить"))return;
-   RecordEdit("Вставить назначение");
-   Profile.Slots[id]=carriedSlot.Copy();ApplyTileEdit(id,"Назначение вставлено");
+   if(HasTile(id)&&!Ask(Loc.T("Заменить назначение?"),Loc.T("Будут заменены действия, подпись и значок клавиши."),Loc.T("Вставить")))return;
+   RecordEdit(Loc.T("Вставить назначение"));
+   Profile.Slots[id]=carriedSlot.Copy();ApplyTileEdit(id,Loc.T("Назначение вставлено"));
   }
-  void DeleteTile(string id) {if(running||!HasTile(id))return;RecordEdit("Удалить назначение");Profile.Slots.Remove(id);ApplyTileEdit(id,"Назначение удалено");}
+  void DeleteTile(string id) {if(running||!HasTile(id))return;RecordEdit(Loc.T("Удалить назначение"));Profile.Slots.Remove(id);ApplyTileEdit(id,Loc.T("Назначение удалено"));}
   void ClearTileActions(string id) {
    Slot slot;
    if(running||!Profile.Slots.TryGetValue(id,out slot)||slot.Steps.Count==0)return;
-   RecordEdit("Очистить действия клавиши");slot.Steps.Clear();ApplyTileEdit(id,"Действия очищены · оформление сохранено");
+   RecordEdit(Loc.T("Очистить действия клавиши"));slot.Steps.Clear();ApplyTileEdit(id,Loc.T("Действия очищены · оформление сохранено"));
   }
   async void RunSelectedTile() {await Run();}
   void RenameProfileTargets(string oldName,string newName) {
@@ -48,17 +48,17 @@ namespace NumDeck {
    if(running)return;Select(id,true);var choices=new List<Choice>();
    bool assigned=TileSlot!=null&&TileSlot.Steps.Count>0;
    if(assigned) {
-    if(ExpandSteps(TileSlot).All(IsRunnableStep))choices.Add(new Choice("Выполнить…","play",false,RunSelectedTile));
-    choices.Add(new Choice("Симуляция","list",false,Simulate));
+    if(ExpandSteps(TileSlot).All(IsRunnableStep))choices.Add(new Choice(Loc.T("Выполнить…"),"play",false,RunSelectedTile));
+    choices.Add(new Choice(Loc.T("Симуляция"),"list",false,Simulate));
    }
-   choices.Add(new Choice("Добавить сценарий…","layers",false,()=>BrowseScenarios(true)));
+   choices.Add(new Choice(Loc.T("Добавить сценарий…"),"layers",false,()=>BrowseScenarios(true)));
    if(HasTile(id)) {
-    choices.Add(new Choice("Копировать  ·  Ctrl+C","clipboard",false,()=>CopyTile(id,false)));
-    choices.Add(new Choice("Вырезать  ·  Ctrl+X",null,false,()=>CopyTile(id,true)));
+    choices.Add(new Choice(Loc.T("Копировать  ·  Ctrl+C"),"clipboard",false,()=>CopyTile(id,false)));
+    choices.Add(new Choice(Loc.T("Вырезать  ·  Ctrl+X"),null,false,()=>CopyTile(id,true)));
    }
-   if(carriedSlot!=null)choices.Add(new Choice("Вставить  ·  Ctrl+V",null,false,()=>PasteTile(id)));
-   if(assigned)choices.Add(new Choice("Очистить только действия",null,false,()=>ClearTileActions(id)));
-   if(HasTile(id))choices.Add(new Choice("Удалить  ·  Del","close",false,()=>DeleteTile(id)));
+   if(carriedSlot!=null)choices.Add(new Choice(Loc.T("Вставить  ·  Ctrl+V"),null,false,()=>PasteTile(id)));
+   if(assigned)choices.Add(new Choice(Loc.T("Очистить только действия"),null,false,()=>ClearTileActions(id)));
+   if(HasTile(id))choices.Add(new Choice(Loc.T("Удалить  ·  Del"),"close",false,()=>DeleteTile(id)));
    ShowChoices(button,choices,230);
   }
   void WireTile(Button button,KeySpec k) {

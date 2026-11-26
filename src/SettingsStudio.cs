@@ -12,6 +12,10 @@ namespace NumDeck {
   Task<Exception> saveInFlight;
   bool IsSaving {get{return saveInFlight!=null&&!saveInFlight.IsCompleted;}}
 
+  async Task<Exception> CommitProfileChange(){
+   debounce.Stop();Exception error;do{error=await FlushAsync();}while(error==null&&dirty);return error;
+  }
+  async void SaveProfileChange(){var error=await CommitProfileChange();if(error!=null)status.Text=Loc.T("Не удалось сохранить: ")+error.Message;}
   void Changed() {
    dirty=true;
    if(settings!=null&&!closing){debounce.Stop();debounce.Start();}
@@ -19,7 +23,7 @@ namespace NumDeck {
   Task<Exception> FlushAsync(Action<StudioState> write=null) {
    if(IsSaving)return saveInFlight;
    if(!dirty)return Task.FromResult<Exception>(null);
-   if(settings==null)return Task.FromResult<Exception>(new IOException("Сохранение отключено: не удалось прочитать настройки и создать резервную копию."));
+   if(settings==null)return Task.FromResult<Exception>(new IOException(Loc.T("Сохранение отключено: не удалось прочитать настройки и создать резервную копию.")));
    return saveInFlight=SaveChangesAsync(write??(snapshot=>Store.Save(settings,snapshot)));
   }
   async Task<Exception> SaveChangesAsync(Action<StudioState> write) {
@@ -29,7 +33,7 @@ namespace NumDeck {
      var snapshot=state.Copy();dirty=false;
      await Task.Run(()=>write(snapshot));
     } catch(Exception ex) {
-     dirty=true;status.Text="Не удалось сохранить: "+ex.Message;return ex;
+     dirty=true;status.Text=Loc.T("Не удалось сохранить: ")+ex.Message;return ex;
     }
     // If the timer already elapsed while we were writing, save the newest edit now.
    } while(dirty&&!debounce.IsEnabled);
@@ -37,6 +41,7 @@ namespace NumDeck {
   }
   async void OnClosing(object sender,CancelEventArgs e) {
    if(closeApproved)return;
+   if(tray!=null&&!exitResident){e.Cancel=true;HideResident();return;}
    if(closing){e.Cancel=true;return;}
    if(cancelRun!=null)cancelRun.Cancel();
    debounce.Stop();
@@ -47,7 +52,7 @@ namespace NumDeck {
    var error=await FlushAsync();
    if(error!=null) {
     window.IsEnabled=true;
-    if(!Ask("Не удалось сохранить настройки",error.Message+"\n\nВыйти без сохранения последних изменений?","Выйти без сохранения")) {
+    if(!Ask(Loc.T("Не удалось сохранить настройки"),error.Message+Loc.T("\n\nВыйти без сохранения последних изменений?"),Loc.T("Выйти без сохранения"))) {
      closing=false;return;
     }
    }

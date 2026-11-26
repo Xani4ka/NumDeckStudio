@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace NumDeck {
@@ -26,6 +27,17 @@ namespace NumDeck {
     var newText=new Step("createtext",text) {Arguments="Привет, файл!"};
     Check(Catalog.Validate(newText,knownProfiles)==null,"a prior step may create the new text file's parent folder");
     Directory.CreateDirectory(folder);
+    foreach(var ext in new[]{".LNK",".url"}){
+     // Only exercise selection, validation and launch configuration; never follow the fixture.
+     string link=Path.Combine(folder,"Test shortcut"+ext);File.WriteAllText(link,"");
+     try{var chosen=new Step("app",link);var launch=ProgramStart(chosen);
+      Check(Pickable(link,PickKind.Program)&&!Pickable(link,PickKind.Exe)&&!Pickable(link,PickKind.Picture)&&Catalog.Validate(chosen,knownProfiles)==null,"shortcut selection and validation: "+ext);
+      Check(launch.UseShellExecute&&launch.FileName==link&&launch.Arguments.Length==0,"shell opens original shortcut: "+ext);
+      chosen.Arguments="custom";Check(Catalog.Validate(chosen,knownProfiles)!=null,"do not silently drop shortcut overrides");
+     }finally{File.Delete(link);}
+    }
+    var exePath=Path.Combine(Environment.SystemDirectory,"cmd.exe");var explicitApp=ProgramStart(new Step("app",exePath){Arguments="/d",WorkingFolder=folder});
+    Check(Pickable(exePath,PickKind.Program)&&Pickable(exePath,PickKind.Exe)&&!explicitApp.UseShellExecute&&explicitApp.Arguments=="/d"&&explicitApp.WorkingDirectory==folder,"ordinary executable preserves launch options");
     UtilityActions.CreateText(text,newText.Arguments);
     Check(File.ReadAllText(text)==newText.Arguments&&Catalog.Validate(newText,knownProfiles)!=null,"UTF-8 file written; overwrite validation rejects existing files");
     bool collision=false;
@@ -35,6 +47,22 @@ namespace NumDeck {
     var cmd=TestCommand(new Step("cmdcommand","echo Їжак\necho second") {WorkingFolder=folder});
     Check(cmd.ExitCode==0&&cmd.Output.Contains("Їжак")&&cmd.Output.Contains("second"),"CMD inline UTF-8 / multiline invocation: "+cmd.Output+cmd.Error);
     File.WriteAllText(batch,"@echo off\r\necho external batch\r\n",System.Text.Encoding.ASCII);
+    // Preflight the entire catalog using test-only values, without sending system input.
+    knownProfiles.Add(Profile.Name);
+    foreach(var action in Catalog.Actions){
+     var sample=action.Make();switch(sample.Id){
+      case "app":case "consoleexe":sample.Value=Path.Combine(Environment.SystemDirectory,"cmd.exe");break;
+      case "file":sample.Value=text;break;case "folder":case "mkdir":sample.Value=folder;break;
+      case "web":sample.Value="https://example.com/";break;case "scriptfile":sample.Value=batch;break;
+      case "createtext":sample.Value=Path.Combine(folder,"new.txt");break;case "profile":sample.Value=Profile.Name;break;
+      case "clipreplace":case "clip":case "type":sample.Value="test";break;
+     }
+     string error=Catalog.Validate(sample,knownProfiles);
+     bool missing=(action.Id=="pythoncode"||action.Id=="jscode")&&CommandActions.Interpreter(action.Id,null)==null;
+     Check((error==null)==(action.Real&&!missing),"catalog preflight: "+action.Id+" / "+error);
+     var slot=new Slot();slot.Steps.Add(sample);Check(ExpandSteps(slot).Single()==sample&&!String.IsNullOrWhiteSpace(Describe(sample)),"simulation description: "+action.Id);
+    }
+    Check(Catalog.Validate(new Step("mkdir",text),knownProfiles)!=null,"mkdir rejects file collisions before execution");
     cmd=TestCommand(new Step("scriptfile",batch));
     Check(cmd.ExitCode==0&&cmd.Output.Contains("external batch"),"batch file path with spaces, percent and metacharacters: "+cmd.Output+cmd.Error);
     cmd=TestCommand(new Step("consoleexe",Path.Combine(Environment.SystemDirectory,"cmd.exe")) {Arguments="/d /c echo direct"});
@@ -70,7 +98,7 @@ namespace NumDeck {
     Changed();FlushForTest();
     var saved=Store.Load(settings).Profiles[state.Active].Slots["5"].Steps[0];
     Check(saved.Value==edited.Value&&saved.Timeout=="12"&&saved.CopyOutput&&saved.Interpreter==edited.Interpreter&&saved.WorkingFolder==folder,"script settings survive snapshot and JSON round-trip");
-    Simulate();Check(trace.Count==2&&trace[0].StartsWith("Симуляция"),"safe simulation describes command without execution");
+    SetJournalEnabled(true);trace.Clear();Simulate();Check(trace.Count==2&&trace[0].StartsWith(Loc.T("Симуляция")),"safe simulation describes command without execution");
    } finally {
     if(Directory.Exists(folder)){File.Delete(batch);File.Delete(text);Directory.Delete(folder);}
    }

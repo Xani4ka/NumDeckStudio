@@ -23,12 +23,12 @@ namespace NumDeck {
   }
   static BitmapSource DecodeArt(string path) {
    using(var stream=System.IO.File.OpenRead(path)) {
-    if(stream.Length>16*1024*1024)throw new IOException("Файл должен быть меньше 16 МБ.");
+    if(stream.Length>16*1024*1024)throw new IOException(Loc.T("Файл должен быть меньше 16 МБ."));
     var image=new BitmapImage();image.BeginInit();image.StreamSource=stream;image.DecodePixelWidth=192;image.CacheOption=BitmapCacheOption.OnLoad;image.EndInit();image.Freeze();return image;
    }
   }
   string ImportArt(string path) {
-   string ext=System.IO.Path.GetExtension(path).ToLowerInvariant();if(ext!=".png"&&ext!=".jpg"&&ext!=".jpeg"&&ext!=".bmp"&&ext!=".ico"&&ext!=".gif")throw new IOException("Выбери PNG, JPG, BMP, ICO или GIF.");
+   string ext=System.IO.Path.GetExtension(path).ToLowerInvariant();if(ext!=".png"&&ext!=".jpg"&&ext!=".jpeg"&&ext!=".bmp"&&ext!=".ico"&&ext!=".gif")throw new IOException(Loc.T("Выбери PNG, JPG, BMP, ICO или GIF."));
    var image=DecodeArt(path);if(image.PixelHeight>192) {
     double factor=192.0/image.PixelHeight;var resized=new TransformedBitmap(image,new ScaleTransform(factor,factor));resized.Freeze();image=resized;
    }
@@ -44,11 +44,11 @@ namespace NumDeck {
    return Icon(String.IsNullOrEmpty(icon)||Array.IndexOf(ArtIcons,icon)<0?fallback:icon,color,size);
   }
   void EditArt(string currentIcon,string currentImage,string fallback,Action<string,string> save,Window owner=null) {
-   var modal=TupleDialog("Значок и изображение",482,456,owner);var dialog=modal.Item1;var panel=modal.Item2;
+   var modal=TupleDialog(Loc.T("Значок и изображение"),482,456,owner);var dialog=modal.Item1;var panel=modal.Item2;
    string icon=currentIcon,image=currentImage;
    var preview=new Border {Width=52,Height=52,CornerRadius=new CornerRadius(8),Margin=new Thickness(0,0,12,0),Background=B("#222222"),HorizontalAlignment=HorizontalAlignment.Left};
    var top=new DockPanel {Margin=new Thickness(0,0,0,10)};panel.Children.Add(top);DockPanel.SetDock(preview,Dock.Left);top.Children.Add(preview);
-   var copy=new StackPanel {VerticalAlignment=VerticalAlignment.Center};copy.Children.Add(Text("Предпросмотр",13,Ink,true));copy.Children.Add(Text("Коллекция или файл с компьютера",11,Dim));top.Children.Add(copy);
+   var copy=new StackPanel {VerticalAlignment=VerticalAlignment.Center};copy.Children.Add(Text(Loc.T("Предпросмотр"),13,Ink,true));copy.Children.Add(Text(Loc.T("Коллекция или файл с компьютера"),11,Dim));top.Children.Add(copy);
    var choices=new UniformGrid {Columns=7,Margin=new Thickness(0,0,0,8)};panel.Children.Add(choices);
    var buttons=new Dictionary<string,Button>();Action refresh=()=>{
     preview.Child=ArtGlyph(icon,image,fallback,Ink,37);
@@ -57,11 +57,11 @@ namespace NumDeck {
    foreach(string name in ArtIcons){string key=name;var item=Btn(Icon(name,Glyph,22),()=>{icon=key;image=null;refresh();});item.Width=42;item.Height=38;item.Padding=new Thickness(4);item.Margin=new Thickness(0,0,4,5);item.ToolTip=name;AutomationProperties.SetName(item,name);buttons[name]=item;choices.Children.Add(item);}
    var error=Wrap("",11,"#F2A6A0");panel.Children.Add(error);
    var commands=new WrapPanel {Margin=new Thickness(0,7,0,0)};panel.Children.Add(commands);
-   var imported=new TextBox();var upload=Btn("Загрузить…",()=>{
+   var imported=new TextBox();var upload=Btn(Loc.T("Загрузить…"),()=>{
     imported.Text="";PickPath(imported,false,false,dialog,true);if(imported.Text.Length==0)return;
     try{image=ImportArt(imported.Text);icon=null;error.Text="";refresh();}catch(Exception ex){error.Text=ex.Message;}
    });
-   var reset=Btn("По умолчанию",()=>{icon=null;image=null;error.Text="";refresh();});var apply=Btn("Применить",()=>{save(icon,image);dialog.Close();},true);
+   var reset=Btn(Loc.T("По умолчанию"),()=>{icon=null;image=null;error.Text="";refresh();});var apply=Btn(Loc.T("Применить"),()=>{save(icon,image);dialog.Close();},true);
    foreach(var button in new[]{upload,reset,apply}){button.Height=30;button.Margin=new Thickness(0,0,6,0);commands.Children.Add(button);}
    refresh();dialog.ShowDialog();
   }
@@ -69,7 +69,7 @@ namespace NumDeck {
    if(running||mode!=WorkspaceMode.Keys)return;var slot=TileSlot;string id=selected;
    EditArt(slot==null?null:slot.Icon,slot==null?null:slot.Image,"layers",(icon,image)=>{
     if(slot==null?icon==null&&image==null:slot.Icon==icon&&slot.Image==image)return;
-    RecordEdit("Оформление клавиши");
+    RecordEdit(Loc.T("Оформление клавиши"));
     if(slot==null)Profile.Slots[id]=slot=new Slot();slot.Icon=icon;slot.Image=image;Changed();PaintKeys();DrawInspector();
    });
   }

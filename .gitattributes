@@ -1,0 +1,4 @@
+# Keep scripts read by Linux reproducible on Windows checkouts.
+*.sh text eol=lf
+*.go text eol=lf
+*.ico binary

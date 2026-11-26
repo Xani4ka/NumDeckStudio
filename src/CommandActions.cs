@@ -48,24 +48,24 @@ namespace NumDeck {
   internal static string Validate(Step step) {
    string value=(step.Value??"").Trim();
    if(IsInline(step.Id)) {
-    if(value.Length==0)return "Введи код или команду.";
-    if(step.Value.Length>MaxCode||step.Value.IndexOf('\0')>=0)return "Код должен содержать не более 8 000 символов и не содержать нулевых символов.";
-   } else if(!IsLocalPath(value)||!File.Exists(value)) return "Выбери существующий локальный файл.";
-   if(step.Id=="consoleexe"&&!String.Equals(Path.GetExtension(value),".exe",StringComparison.OrdinalIgnoreCase))return "Выбери консольный файл .exe.";
+    if(value.Length==0)return Loc.T("Введи код или команду.");
+    if(step.Value.Length>MaxCode||step.Value.IndexOf('\0')>=0)return Loc.T("Код должен содержать не более 8 000 символов и не содержать нулевых символов.");
+   } else if(!IsLocalPath(value)||!File.Exists(value)) return Loc.T("Выбери существующий локальный файл.");
+   if(step.Id=="consoleexe"&&!String.Equals(Path.GetExtension(value),".exe",StringComparison.OrdinalIgnoreCase))return Loc.T("Выбери консольный файл .exe.");
    string lang=Language(step.Id,value);
-   if(lang==null)return "Поддерживаются файлы .ps1, .cmd, .bat, .py, .js, .cjs и .mjs.";
+   if(lang==null)return Loc.T("Поддерживаются файлы .ps1, .cmd, .bat, .py, .js, .cjs и .mjs.");
    string folder=(step.WorkingFolder??"").Trim();
-   if(folder.Length>0&&(!IsLocalPath(folder)||!Directory.Exists(folder)))return "Укажи существующую локальную рабочую папку.";
-   int seconds;if(!TryTimeout(step.Timeout,out seconds))return "Ограничение времени должно быть от 1 до 600 секунд.";
+   if(folder.Length>0&&(!IsLocalPath(folder)||!Directory.Exists(folder)))return Loc.T("Укажи существующую локальную рабочую папку.");
+   int seconds;if(!TryTimeout(step.Timeout,out seconds))return Loc.T("Ограничение времени должно быть от 1 до 600 секунд.");
    string args=step.Arguments??"";
-   if(args.Length>4096||args.IndexOfAny(new[]{'\r','\n','\0'})>=0)return "Аргументы — одна строка до 4 096 символов.";
-   if(!String.IsNullOrWhiteSpace(args)&&!AcceptsArguments(step.Id,lang))return "Этот режим не принимает отдельные аргументы.";
+   if(args.Length>4096||args.IndexOfAny(new[]{'\r','\n','\0'})>=0)return Loc.T("Введи аргументы в одну строку длиной до 4 096 символов.");
+   if(!String.IsNullOrWhiteSpace(args)&&!AcceptsArguments(step.Id,lang))return Loc.T("Этот режим не принимает отдельные аргументы.");
    if(lang=="pythoncode"||lang=="jscode") {
     string interpreter=(step.Interpreter??"").Trim();
     if(interpreter.Length>0&&(!IsLocalPath(interpreter)||!String.Equals(Path.GetExtension(interpreter),".exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(interpreter)))
-     return "Укажи существующий локальный .exe интерпретатора.";
-    if(Interpreter(lang,interpreter)==null)return lang=="pythoncode"?"Не найден python.exe. Укажи путь к установленному Python или добавь его в PATH.":"Не найден node.exe. Укажи путь к установленному Node.js или добавь его в PATH.";
-   } else if((lang=="powershell"||lang=="cmdcommand")&&!File.Exists(Interpreter(lang,null)))return "Системный интерпретатор Windows не найден.";
+     return Loc.T("Укажи существующий локальный .exe интерпретатора.");
+    if(Interpreter(lang,interpreter)==null)return lang=="pythoncode"?Loc.T("Не найден python.exe. Укажи путь к установленному Python или добавь его в PATH."):Loc.T("Не найден node.exe. Укажи путь к установленному Node.js или добавь его в PATH.");
+   } else if((lang=="powershell"||lang=="cmdcommand")&&!File.Exists(Interpreter(lang,null)))return Loc.T("Системный интерпретатор Windows не найден.");
    return null;
   }
   internal static bool AcceptsArguments(string id,string lang) {
@@ -180,7 +180,7 @@ namespace NumDeck {
     var info=Prepare(step,ref temporaryBatch);
     token.ThrowIfCancellationRequested();
     using(var child=new Process {StartInfo=info}) {
-     if(!child.Start())throw new InvalidOperationException("Не удалось запустить процесс.");
+     if(!child.Start())throw new InvalidOperationException(Loc.T("Не удалось запустить процесс."));
      using(token.Register(()=>TryStop(child))) {
       try {
        var timer=Stopwatch.StartNew();

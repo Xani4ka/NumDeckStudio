@@ -28,16 +28,16 @@ namespace NumDeck {
   FrameworkElement MakeCanvas() {
    var view=new Grid {Background=B("#252525")};var headRow=new RowDefinition {Height=new GridLength(66)};view.RowDefinitions.Add(headRow);view.RowDefinitions.Add(new RowDefinition());view.RowDefinitions.Add(new RowDefinition {Height=new GridLength(23)});
    var bar=new Grid {Margin=new Thickness(16,0,12,0)};bar.ColumnDefinitions.Add(new ColumnDefinition());bar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});bar.RowDefinitions.Add(new RowDefinition());var smallRow=new RowDefinition {Height=new GridLength(0)};bar.RowDefinitions.Add(smallRow);view.Children.Add(bar);
-   var words=new StackPanel {VerticalAlignment=VerticalAlignment.Center};canvasTitle=Text("Сценарий",17,Ink,true);canvasSubtitle=Text("Клавиша",11,Dim);canvasSubtitle.Margin=new Thickness(0,3,0,0);words.Children.Add(canvasTitle);words.Children.Add(canvasSubtitle);bar.Children.Add(words);
+   var words=new StackPanel {VerticalAlignment=VerticalAlignment.Center};canvasTitle=Text(Loc.T("Сценарий"),17,Ink,true);canvasSubtitle=Text(Loc.T("Клавиша"),11,Dim);canvasSubtitle.Margin=new Thickness(0,3,0,0);words.Children.Add(canvasTitle);words.Children.Add(canvasSubtitle);bar.Children.Add(words);
    var tools=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(tools,1);bar.Children.Add(tools);
-   canvasKey=CanvasTool("Мои сценарии","Открыть сохранённый сценарий",()=>BrowseScenarios(false));tools.Children.Add(canvasKey);
-   canvasNew=CanvasTool("Новый","Создать отдельный сценарий",NewScenario);tools.Children.Add(canvasNew);
-   canvasMore=CanvasTool("⋯","Действия со сценарием",()=>ManageScenario(canvasMore));tools.Children.Add(canvasMore);
-   tools.Children.Add(CanvasTool("Разложить","Расставить шаги по порядку",AutoArrange));
-   tools.Children.Add(CanvasTool("−","Уменьшить масштаб",()=>SetZoom(zoom-.1)));
+   canvasKey=CanvasTool(Loc.T("Мои сценарии"),Loc.T("Открыть сохранённый сценарий"),()=>BrowseScenarios(false));tools.Children.Add(canvasKey);
+   canvasNew=CanvasTool(Loc.T("Новый"),Loc.T("Создать отдельный сценарий"),NewScenario);tools.Children.Add(canvasNew);
+   canvasMore=CanvasTool("⋯",Loc.T("Действия со сценарием"),()=>ManageScenario(canvasMore));tools.Children.Add(canvasMore);
+   tools.Children.Add(CanvasTool(Loc.T("Разложить"),Loc.T("Расставить шаги по порядку"),AutoArrange));
+   tools.Children.Add(CanvasTool("−",Loc.T("Уменьшить масштаб"),()=>SetZoom(zoom-.1)));
    zoomReadout=Text("100%",11,Dim);zoomReadout.Width=42;zoomReadout.TextAlignment=TextAlignment.Center;tools.Children.Add(zoomReadout);
-   tools.Children.Add(CanvasTool("+","Увеличить масштаб",()=>SetZoom(zoom+.1)));
-   tools.Children.Add(CanvasTool("Вписать","Вписать сценарий в область",FitGraph));
+   tools.Children.Add(CanvasTool("+",Loc.T("Увеличить масштаб"),()=>SetZoom(zoom+.1)));
+   tools.Children.Add(CanvasTool(Loc.T("Вписать"),Loc.T("Вписать сценарий в область"),FitGraph));
    view.SizeChanged+=(s,e)=>{
     bool tight=e.NewSize.Width<700;headRow.Height=new GridLength(tight?84:66);smallRow.Height=new GridLength(tight?34:0);
     Grid.SetColumn(tools,tight?0:1);Grid.SetRow(tools,tight?1:0);Grid.SetColumnSpan(tools,tight?2:1);
@@ -50,11 +50,11 @@ namespace NumDeck {
    graphScroll=new ScrollViewer {Style=(Style)window.FindResource("GraphScroll"),Content=graph,HorizontalContentAlignment=HorizontalAlignment.Left,VerticalContentAlignment=VerticalAlignment.Top,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=B("#222222")};
    var frame=new Border {BorderBrush=B("#1A1A1A"),BorderThickness=new Thickness(0,1,0,0),Child=graphScroll};Grid.SetRow(frame,1);view.Children.Add(frame);
    overview=new Canvas {Width=132,Height=80,Background=B("#23262B"),ClipToBounds=true,Cursor=Cursors.Hand};
-   overviewFrame=new Border {Child=overview,BorderBrush=B("#4A515A"),BorderThickness=new Thickness(1),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,15,15),ToolTip="Кликни на мини-карте, чтобы перейти в эту область"};
+   overviewFrame=new Border {Child=overview,BorderBrush=B("#4A515A"),BorderThickness=new Thickness(1),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,15,15),ToolTip=Loc.T("Кликни на мини-карте, чтобы перейти в эту область")};
    Grid.SetRow(overviewFrame,1);view.Children.Add(overviewFrame);
    overview.MouseLeftButtonDown+=(s,e)=>{var pt=e.GetPosition(overview);double scale=OverviewScale();graphScroll.ScrollToHorizontalOffset((pt.X-5)*zoom/scale-graphScroll.ViewportWidth/2);graphScroll.ScrollToVerticalOffset((pt.Y-5)*zoom/scale-graphScroll.ViewportHeight/2);e.Handled=true;};
    graphScroll.ScrollChanged+=(s,e)=>DrawOverview();
-   var legend=Text("Колесо — прокрутка   ·   Правая кнопка — рука   ·   Ctrl + колесо — масштаб",10,"#AAAAAA");legend.Margin=new Thickness(12,0,8,0);Grid.SetRow(legend,2);view.Children.Add(legend);
+   var legend=Text(Loc.T("Колесо: прокрутка   ·   Правая кнопка: перемещение   ·   Ctrl + колесо: масштаб"),10,"#AAAAAA");legend.Margin=new Thickness(12,0,8,0);Grid.SetRow(legend,2);view.Children.Add(legend);
    graphScroll.AllowDrop=true;
    graphScroll.DragOver+=(s,e)=>{e.Effects=!running&&Current!=null&&e.Data.GetDataPresent(DragType)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
    graphScroll.Drop+=(s,e)=>{var def=Catalog.Find(e.Data.GetData(DragType) as string);if(def!=null&&!running&&Current!=null){AddStep(def,e.GetPosition(graph));e.Effects=DragDropEffects.Copy;}e.Handled=true;};
@@ -109,7 +109,7 @@ namespace NumDeck {
   void AutoArrange() {
    if(running||Current==null)return;
    if(!Current.Steps.Any(s=>s.CanvasX.HasValue||s.CanvasY.HasValue)){graphScroll.ScrollToHome();return;}
-   RecordEdit("Разложить блоки");
+   RecordEdit(Loc.T("Разложить блоки"));
    foreach(var step in Current.Steps){step.CanvasX=null;step.CanvasY=null;}Changed();DrawCanvas();graphScroll.ScrollToHome();
   }
   void DrawCanvas() {
@@ -119,24 +119,24 @@ namespace NumDeck {
    var steps=slot==null?new List<Step>():slot.Steps;
    if(!steps.Contains(canvasSelection))canvasSelection=steps.FirstOrDefault();
    canvasMore.IsEnabled=slot!=null&&!running;
-   canvasTitle.Text=slot!=null&&!String.IsNullOrWhiteSpace(slot.Title)?slot.Title:"Мастерская сценариев";canvasTitle.ToolTip=canvasTitle.Text;
-   canvasSubtitle.Text=slot==null?"Сценарии не привязаны к конкретной клавише":steps.Count==0?"Новый сценарий  ·  без действий":"Независимый сценарий   /   Шагов: "+steps.Count;
+   canvasTitle.Text=slot!=null&&!String.IsNullOrWhiteSpace(slot.Title)?slot.Title:Loc.T("Мастерская сценариев");canvasTitle.ToolTip=canvasTitle.Text;
+   canvasSubtitle.Text=slot==null?Loc.T("Сценарии не привязаны к конкретной клавише"):steps.Count==0?Loc.T("Новый сценарий  ·  без действий"):Loc.T("Независимый сценарий   /   Шагов: ")+steps.Count;
    graph.Children.Clear();cards.Clear();nodeValues.Clear();lines=new Canvas{IsHitTestVisible=false};graph.Children.Add(lines);
    if(slot==null){
-    endBlock=null;var empty=new StackPanel();empty.Children.Add(Text("Создай сценарий",17,Ink,true));var hint=Wrap("Собери действия на канвасе и назначь один сценарий на любые клавиши.");hint.Margin=new Thickness(0,5,0,9);empty.Children.Add(hint);empty.Children.Add(CanvasTool("Новый сценарий","Создать сценарий",NewScenario));
+    endBlock=null;var empty=new StackPanel();empty.Children.Add(Text(Loc.T("Создай сценарий"),17,Ink,true));var hint=Wrap(Loc.T("Собери действия на канвасе и назначь один сценарий на любые клавиши."));hint.Margin=new Thickness(0,5,0,9);empty.Children.Add(hint);empty.Children.Add(CanvasTool(Loc.T("Новый сценарий"),Loc.T("Создать сценарий"),NewScenario));
     var intro=Card(empty,"#292D35","#46536A",16);intro.Width=284;Place(intro,48,64);graph.Children.Add(intro);graph.Width=520;graph.Height=448;DrawOverview();return;
    }
-   var start=Terminal("Старт","play",true);Place(start,StartX,StartY);graph.Children.Add(start);
+   var start=Terminal(Loc.T("Старт"),"play",true);Place(start,StartX,StartY);graph.Children.Add(start);
    if(steps.Count==0) {
     endBlock=null;
-    var prompt=new StackPanel();prompt.Children.Add(Text("Первый шаг",14,Ink,true));var desc=Wrap("Перетащи сюда действие. Линии показывают порядок запуска.",11,Dim);desc.Margin=new Thickness(0,4,0,0);prompt.Children.Add(desc);
+    var prompt=new StackPanel();prompt.Children.Add(Text(Loc.T("Первый шаг"),14,Ink,true));var desc=Wrap(Loc.T("Перетащи сюда действие. Линии показывают порядок запуска."),11,Dim);desc.Margin=new Thickness(0,4,0,0);prompt.Children.Add(desc);
     var drop=new Border {Width=230,Padding=new Thickness(12),Background=B("#272E36"),BorderBrush=B("#425971"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Child=prompt};
     Place(drop,64,112);graph.Children.Add(drop);graph.Width=520;graph.Height=448;DrawOverview();return;
    }
    for(int i=0;i<steps.Count;i++) {
     var step=steps[i];var node=MakeNode(step,i);cards.Add(step,node);var point=StepPosition(step,i);Place(node,point.X,point.Y);graph.Children.Add(node);
    }
-   endBlock=Terminal("Готово","close",false);graph.Children.Add(endBlock);
+   endBlock=Terminal(Loc.T("Готово"),"close",false);graph.Children.Add(endBlock);
    UpdateGraph();HighlightNodes();
   }
   Border Terminal(string name,string icon,bool begin) {
@@ -154,8 +154,8 @@ namespace NumDeck {
    var number=Text((index+1).ToString("00"),10,Dim);number.HorizontalAlignment=HorizontalAlignment.Right;Grid.SetColumn(number,2);top.Children.Add(number);header.Children.Add(top);body.Children.Add(header);
    var meta=Text(NodeSummary(step,def),11,Dim);nodeValues[step]=meta;meta.Margin=new Thickness(10,0,18,0);Grid.SetRow(meta,1);body.Children.Add(meta);
    var inPort=new Ellipse{Width=8,Height=8,Fill=B("#2E3B4A"),Stroke=B("#88B8EE"),StrokeThickness=1,VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,-5,0,0),IsHitTestVisible=false};body.Children.Add(inPort);
-   var outPort=new Ellipse{Width=10,Height=10,Fill=B("#6D9ED4"),Stroke=B("#1D2935"),StrokeThickness=1,VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,-5),Cursor=Cursors.Cross,ToolTip="Перетащи на другой блок, чтобы поставить его следующим"};Grid.SetRow(outPort,1);body.Children.Add(outPort);
-   node.Child=body;AutomationProperties.SetName(node,"Шаг "+(index+1)+": "+name);
+   var outPort=new Ellipse{Width=10,Height=10,Fill=B("#6D9ED4"),Stroke=B("#1D2935"),StrokeThickness=1,VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,-5),Cursor=Cursors.Cross,ToolTip=Loc.T("Перетащи на другой блок, чтобы поставить его следующим")};Grid.SetRow(outPort,1);body.Children.Add(outPort);
+   node.Child=body;AutomationProperties.SetName(node,Loc.T("Шаг ")+(index+1)+": "+name);
    node.MouseLeftButtonDown+=(s,e)=>SelectNode(step);
    Point offset=new Point();
    grip.DragStarted+=(s,e)=>{if(running){grip.CancelDrag();return;}SelectNode(step);var p=Mouse.GetPosition(graph);offset=new Point(p.X-Canvas.GetLeft(node),p.Y-Canvas.GetTop(node));};
@@ -165,7 +165,7 @@ namespace NumDeck {
     var origin=StepPosition(step,index);var proposed=new Point(Canvas.GetLeft(node),Canvas.GetTop(node));
     var snapped=new Point(Limit(SnapGraph(proposed.X),16,6912),Limit(SnapGraph(proposed.Y),96,6912));
     if(e.Canceled||proposed==origin||snapped==origin)Place(node,origin.X,origin.Y);
-    else {RecordEdit("Переместить блок");SetStepPosition(step,proposed);Place(node,step.CanvasX.Value,step.CanvasY.Value);Changed();}
+    else {RecordEdit(Loc.T("Переместить блок"));SetStepPosition(step,proposed);Place(node,step.CanvasX.Value,step.CanvasY.Value);Changed();}
     UpdateGraph();
    };
    Point start=new Point();bool armingLink=false;
@@ -184,11 +184,11 @@ namespace NumDeck {
   }
   void RefreshNodeValue(Step step) {TextBlock label;if(nodeValues.TryGetValue(step,out label))label.Text=NodeSummary(step,Catalog.Find(step.Id));}
   static string NodeSummary(Step step,ActionDef def) {
-   if(def==null)return "Недоступно";
-   if(!def.Real)return "Только симуляция";
-   if(String.IsNullOrWhiteSpace(step.Value))return def.Hint.Length==0?def.Group:"Нужно настроить";
+   if(def==null)return Loc.T("Недоступно");
+   if(!def.Real)return Loc.T("Только симуляция");
+   if(String.IsNullOrWhiteSpace(step.Value))return def.Hint.Length==0?def.Group:Loc.T("Нужно настроить");
    if(step.Id=="app"||step.Id=="folder"||step.Id=="file")return step.Value.Replace('\\','/').TrimEnd('/').Split('/').Last();
-   return step.Value.Replace('\r',' ').Replace('\n',' ')+(step.Id=="delay"?" мс":"");
+   return Loc.ValueLabel(step.Id,step.Value).Replace('\r',' ').Replace('\n',' ')+(step.Id=="delay"?Loc.T(" мс"):"");
   }
   void SelectNode(Step step) {if(running||Object.ReferenceEquals(step,canvasSelection))return;canvasSelection=step;HighlightNodes();DrawOverview();DrawInspector();}
   void HighlightNodes() {foreach(var pair in cards)pair.Value.BorderBrush=B(Object.ReferenceEquals(pair.Key,canvasSelection)?"#79AEED":"#494949");}
@@ -229,9 +229,9 @@ namespace NumDeck {
   void Relink(Slot slot,int from,int target) {
    if(from<0||target<0||from>=slot.Steps.Count||target>=slot.Steps.Count||from==target)return;
    if(target==from+1)return;
-   RecordEdit("Пересвязать блоки");
+   RecordEdit(Loc.T("Пересвязать блоки"));
    PinPositions(slot);var anchor=slot.Steps[from];var next=slot.Steps[target];slot.Steps.RemoveAt(target);slot.Steps.Insert(slot.Steps.IndexOf(anchor)+1,next);
-   canvasSelection=next;trace.Clear();Changed();PaintKeys();DrawCanvas();DrawInspector();
+   canvasSelection=next;Changed();PaintKeys();DrawCanvas();DrawInspector();
   }
  }
 }
