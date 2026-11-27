@@ -35,6 +35,7 @@ namespace NumDeck {
     public SavedScenario(string name) {Id=Guid.NewGuid().ToString("N");Content=new Slot {Title=name};}
   }
   public sealed class Profile {
+    internal Guid HistoryId=Guid.NewGuid();
     public bool OpenOnStartup {get;set;}
     public string Name {get;set;}
     public string Icon {get;set;}
@@ -70,7 +71,7 @@ namespace NumDeck {
         ActionsDock=ActionsDock.Copy(),
         InspectorDock=InspectorDock.Copy(),
         Profiles=Profiles.Select(p=>new Profile(p.Name,p.Icon,p.Color) {
-          OpenOnStartup=p.OpenOnStartup,Image=p.Image,Slots=p.Slots.ToDictionary(pair=>pair.Key,pair=>pair.Value.Copy(),p.Slots.Comparer)
+          HistoryId=p.HistoryId,OpenOnStartup=p.OpenOnStartup,Image=p.Image,Slots=p.Slots.ToDictionary(pair=>pair.Key,pair=>pair.Value.Copy(),p.Slots.Comparer)
         }).ToList(),
         Scenarios=Scenarios.Select(s=>new SavedScenario {Id=s.Id,Content=s.Content.Copy()}).ToList()
       };

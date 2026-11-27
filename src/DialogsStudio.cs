@@ -50,15 +50,18 @@ namespace NumDeck {
    choicesPopup=popup;popup.IsOpen=true;
   }
   List<Choice> ProfileChoices() {
-   var list=new List<Choice>();for(int i=0;i<state.Profiles.Count;i++){int index=i;var p=state.Profiles[i];list.Add(new Choice(p.Name,p.Icon,index==state.Active,()=>SwitchProfile(index),p.Image));}
+   var list=new List<Choice>();for(int i=0;i<state.Profiles.Count;i++){int index=i;var p=state.Profiles[i];list.Add(new Choice(p.Name,Array.IndexOf(ArtIcons,p.Icon)>=0?p.Icon:"layers",index==state.Active,()=>SwitchProfile(index),p.Image));}
    list.Add(new Choice(Loc.T("Управление профилями…"),"grid",false,()=>SetMode(WorkspaceMode.Profiles)));
    list.Add(new Choice(Loc.T("Новый профиль…"),"plus",false,()=>EditProfile(true)));return list;
   }
   void Notify(string title,string details,Window owner=null) {Ask(title,details,null,owner);}
-  bool Ask(string title,string details,string agree,Window owner=null) {
+  bool Ask(string title,string details,string agree,Window owner=null,string commands=null) {
    var parts=TupleDialog(title,450,Math.Min(570,190+Math.Max(28,details.Length/2)),owner);
    var dialog=parts.Item1;var body=parts.Item2;
    var message=Wrap(details,12,"#D0D0D0");message.Margin=new Thickness(0,0,0,16);body.Children.Add(message);
+   if(commands!=null){var review=new TextBox{Text=commands.TrimStart('\n'),IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MaxHeight=195,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+    body.Children.Add(new Expander{Header=Loc.T("Код и команды"),Foreground=B(Ink),Content=review,IsExpanded=true,Margin=new Thickness(0,0,0,10)});
+   }
    var controls=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
    var dismiss=Btn(agree==null?Loc.T("Закрыть"):Loc.T("Отмена"),()=>dialog.DialogResult=false);dismiss.Height=30;dismiss.IsDefault=true;controls.Children.Add(dismiss);
    if(agree!=null){var yes=Btn(agree,()=>dialog.DialogResult=true,true);yes.Height=30;yes.Margin=new Thickness(8,0,0,0);controls.Children.Add(yes);}

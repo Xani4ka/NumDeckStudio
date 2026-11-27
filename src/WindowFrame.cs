@@ -43,10 +43,10 @@ namespace NumDeck {
   static FrameworkElement Mark(){return new Image {Source=BrandImage,Width=17,Height=17};}
   internal static void SetIcon(Window window){window.Icon=BrandImage;}
   static System.Windows.Shapes.Path Glyph(string data) {return new System.Windows.Shapes.Path {Data=Geometry.Parse(data),Stroke=Brush("#DFDFDF"),StrokeThickness=1,Stretch=Stretch.None};}
-  static Button CaptionButton(string name,string path,bool close,Action action) {
+  internal static Button CaptionButton(string name,string path,bool close,Action action,bool transparent=false) {
    var button=new Button {Content=Glyph(path),Width=42,Height=Height,ToolTip=name,Focusable=false};
    var style=new Style(typeof(Button));
-   var frame=new FrameworkElementFactory(typeof(Border));frame.Name="Surface";frame.SetValue(Border.BackgroundProperty,Brush("#212121"));
+   var frame=new FrameworkElementFactory(typeof(Border));frame.Name="Surface";frame.SetValue(Border.BackgroundProperty,transparent?Brushes.Transparent:Brush("#212121"));
    var presenter=new FrameworkElementFactory(typeof(ContentPresenter));presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);presenter.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);frame.AppendChild(presenter);
    var template=new ControlTemplate(typeof(Button));template.VisualTree=frame;
    var hover=new Trigger {Property=UIElement.IsMouseOverProperty,Value=true};hover.Setters.Add(new Setter(Border.BackgroundProperty,Brush(close?"#943846":"#383838"),"Surface"));template.Triggers.Add(hover);

@@ -47,12 +47,41 @@ namespace NumDeck {
   Forms.NotifyIcon tray;Action<IntPtr,PadPacket> training;
   Window padDialog;Action padTopologyChanged;
   void TrayNotice(string text){if(tray!=null&&!window.IsVisible)tray.ShowBalloonTip(3000,"NumDeck Studio",text,Forms.ToolTipIcon.Info);}
-  void HideResident(){window.Hide();if(dirty){debounce.Stop();var save=FlushAsync();if(save.IsFaulted)TrayNotice(Loc.T("Не удалось сохранить настройки."));}}
+  async void HideResident(){await HideResidentAsync(TrayNotice);}
+  async System.Threading.Tasks.Task HideResidentAsync(Action<string> notify){window.Hide();if(dirty||IsSaving){debounce.Stop();var error=await FlushAsync();if(error!=null)notify(Loc.T("Не удалось сохранить настройки."));}}
   void RestoreResident(){window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
   internal void ShowFromSecondLaunch(){if(closing||exitResident)return;RestoreResident();foreach(Window child in window.OwnedWindows)if(child.IsVisible){child.Activate();break;}}
+  string logonKey=LogonStart.RunKey;
+  string LogonMarker {get{return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settings),"logon-choice.seen");}}
+  void LogonError(){string error=Loc.T("Не удалось изменить автозапуск.");status.Text=error;TrayNotice(error);}
+  internal void OfferLogon(){
+   if(settings==null)return;
+   try{Get<Border>("LogonOffer").Visibility=!System.IO.File.Exists(LogonMarker)&&!LogonStart.Registered(logonKey)?Visibility.Visible:Visibility.Collapsed;}
+   catch(Exception){LogonError();}
+  }
+  void ApplyLogonChoice(bool? enable){
+   try{if(enable.HasValue)LogonStart.Set(logonKey,typeof(Studio).Assembly.Location,enable.Value);
+    if(settings!=null){System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(settings));System.IO.File.WriteAllText(LogonMarker,"");}
+    Get<Border>("LogonOffer").Visibility=Visibility.Collapsed;
+   }catch(Exception){LogonError();}
+  }
+  void OpenLogonSettings(){try{bool enabled=LogonStart.Registered(logonKey);
+   ShowChoices(Get<Button>("AppSettings"),new[]{new Choice(Loc.T("Автозапуск при входе"),null,enabled,()=>ApplyLogonChoice(!enabled))},220);
+   }catch(Exception){LogonError();}}
+  internal void VerifyLogonOffer(string testKey){
+   logonKey=testKey;try{
+    var offer=Get<Border>("LogonOffer");Check(offer.Visibility==Visibility.Collapsed,"no automatic tray prompt");OfferLogon();Check(offer.Visibility==Visibility.Visible,"first interactive launch offers logon");
+    Get<Button>("DeclineLogon").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));OfferLogon();Check(offer.Visibility==Visibility.Collapsed&&!LogonStart.Registered(testKey),"decline persists without enabling");
+    System.IO.File.Delete(LogonMarker);OfferLogon();Get<Button>("EnableLogon").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(LogonStart.Registered(testKey)&&offer.Visibility==Visibility.Collapsed,"accept enables");
+    ToggleLogon();OfferLogon();Check(!LogonStart.Registered(testKey)&&offer.Visibility==Visibility.Collapsed,"disable without another offer");
+   }finally{System.IO.File.Delete(LogonMarker);logonKey=LogonStart.RunKey;}
+  }
+  void ToggleLogon(){
+   try{ApplyLogonChoice(!LogonStart.Registered(logonKey));}catch(Exception){LogonError();}
+  }
   internal void InitializeResident() {
-   var menu=new DeckTrayMenu(ShowFromSecondLaunch,()=>{RestoreResident();OpenPadWizard();},()=>{if(cancelRun!=null)cancelRun.Cancel();},()=>{if(!window.IsEnabled){RestoreResident();return;}exitResident=true;RestoreResident();window.Close();if(window.IsVisible&&!closing&&!closeApproved)exitResident=false;});
-   menu.Opening+=(s,e)=>{bool isolated=exclusive!=null&&exclusive.Ready&&!exclusive.Stopping;bool online=isolated||exclusive==null&&!state.ExclusivePad&&rawActive&&padHandle!=IntPtr.Zero;menu.UpdateStatus(Profile.Name,online,isolated?Loc.T("NumPad · только макросы"):online?Loc.T("NumPad подключён"):String.IsNullOrEmpty(state.PadPath)?Loc.T("NumPad не настроен"):Loc.T("NumPad не подключён"),cancelRun!=null);};
+   var menu=new DeckTrayMenu(ShowFromSecondLaunch,()=>{RestoreResident();OpenPadWizard();},()=>{if(cancelRun!=null)cancelRun.Cancel();},ToggleLogon,()=>{if(!window.IsEnabled){RestoreResident();return;}exitResident=true;RestoreResident();window.Close();if(window.IsVisible&&!closing&&!closeApproved)exitResident=false;});
+   menu.Opening+=(s,e)=>{try{menu.Logon.Checked=LogonStart.Registered(LogonStart.RunKey);menu.Logon.Enabled=true;}catch(UnauthorizedAccessException){menu.Logon.Enabled=false;}catch(System.Security.SecurityException){menu.Logon.Enabled=false;}bool isolated=exclusive!=null&&exclusive.Ready&&!exclusive.Stopping;bool online=isolated||exclusive==null&&!state.ExclusivePad&&rawActive&&padHandle!=IntPtr.Zero;menu.UpdateStatus(Profile.Name,online,isolated?Loc.T("NumPad · только макросы"):online?Loc.T("NumPad подключён"):String.IsNullOrEmpty(state.PadPath)?Loc.T("NumPad не настроен"):Loc.T("NumPad не подключён"),cancelRun!=null);};
    var trayIcon=DeckBrand.IconAt(Forms.SystemInformation.SmallIconSize.Width);
    tray=new Forms.NotifyIcon{Icon=trayIcon,Text="NumDeck Studio",ContextMenuStrip=menu,Visible=true};tray.DoubleClick+=(s,e)=>RestoreResident();
    window.SourceInitialized+=(s,e)=>{padSource=HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);padSource.AddHook(PhysicalHook);SetRegistration();if(state.ExclusivePad)BeginExclusive(false);};
@@ -83,6 +112,11 @@ namespace NumDeck {
    string id=PadRelease(h.Device,p.Scan,p.Flags,p.VKey);Slot slot;
    if(id!=null&&Profile.Slots.TryGetValue(id,out slot)&&slot.Steps.Count>0){var target=MacroKeys.GetForegroundWindow();StartPadSlot(slot,target,id);}
    return IntPtr.Zero;
+  }
+  static string[] AliasCodes(string code){return code=="S45:0"||code=="S45:2"?new[]{"S45:0","S45:2"}:new[]{code};}
+  static void LearnBinding(Dictionary<string,string> map,string code,string target){
+   foreach(var old in map.Where(p=>p.Value==target).Select(p=>p.Key).ToArray())map.Remove(old);
+   foreach(string alias in AliasCodes(code))map[alias]=target;
   }
   string PadRelease(IntPtr device,ushort scan,ushort flags,ushort vk) {
    if(device==IntPtr.Zero||device!=padHandle||state.PadKeys==null)return null;
@@ -134,6 +168,7 @@ namespace NumDeck {
    var learn=Btn(Loc.T("Обучить выбранную клавишу"),()=>{learnId=keys[list.SelectedIndex].Id;down=null;prompt.Text=Loc.T("Нажми и отпусти соответствующую кнопку ВНЕШНЕГО блока.");});body.Children.Add(learn);
    var apply=Btn(Loc.T("Включить назначения · 23 клавиши"),()=>{if(candidateHandle==IntPtr.Zero||ResolvePad(candidate)!=candidateHandle){prompt.Text=Loc.T("Устройство изменилось. Повтори проверку.");return;}state.ExclusivePad=false;state.PadPath=candidate;state.PadKeys=map;state.Layout=1;Changed();DrawAll();padDialog.Close();},true);body.Children.Add(apply);
    var only=Btn(Loc.T("Только макросы · без ввода в Windows…"),()=>{
+    string unsupported=UnsupportedBindings(map);if(unsupported!=null){Notify(Loc.T("Настроить NumPad"),unsupported,padDialog);return;}
     if(!Ask(Loc.T("Только внешний NumPad"), Loc.T("Windows перестанет видеть кнопки этого блока; их получит только NumDeck. Первое разрешение USB может запросить права администратора. Пока устройство разрешено для usbipd, оно доступно для USB/IP согласно правилам твоего брандмауэра. Повторные подключения уже разрешённого блока не требуют UAC. Выход возвращает блок Windows; разрешение общего доступа при этом сохраняется."), Loc.T("Подключить"),padDialog))return;
     if(candidateHandle==IntPtr.Zero||ResolvePad(candidate)!=candidateHandle){prompt.Text=Loc.T("Устройство изменилось. Повтори проверку.");return;}
     state.PadPath=candidate;state.PadKeys=map;state.Layout=1;Changed();DrawAll();padDialog.Close();window.Dispatcher.BeginInvoke(new Action(()=>BeginExclusive(true)));
@@ -149,7 +184,11 @@ namespace NumDeck {
     if(device!=candidateHandle)return;
     string code=PadCode(p.Scan,p.Flags,p.VKey);if(code==null)return;
     if((p.Flags&1)==0){down=code;return;}if(down!=code)return;down=null;
-    if(learnId!=null){foreach(var old in map.Where(x=>x.Value==learnId).Select(x=>x.Key).ToArray())map.Remove(old);map[code]=learnId;learnId=null;}
+    if(learnId!=null){string target=learnId;learnId=null;var conflicts=AliasCodes(code).Where(map.ContainsKey).Select(c=>map[c]).Where(x=>x!=target).Distinct().ToArray();
+     if(conflicts.Length>0){var source=candidateHandle;var oldMap=map;
+      if(!Ask(Loc.T("Переназначить физическую кнопку?"),String.Join(", ",conflicts.Select(x=>keys.Where(k=>k.Id==x).Select(k=>k.Label).FirstOrDefault()??x))+" → "+keys.First(k=>k.Id==target).Label,Loc.T("Применить"),padDialog)||source!=candidateHandle||oldMap!=map)return;
+     }LearnBinding(map,code,target);
+    }
     string id;prompt.Text=map.TryGetValue(code,out id)?Loc.T("Распознана внешняя клавиша: ")+keys.First(k=>k.Id==id).Label:Loc.T("Код не назначен. Выбери плитку и нажми «Обучить».");
    };
    padDialog.PreviewKeyDown+=(s,e)=>{if(learnId!=null)e.Handled=true;};

@@ -31,10 +31,10 @@ namespace NumDeck {
   // Only app-owned XAML is translated. Never scan controls that contain user input.
   internal static Window LoadWindow(Stream source){var doc=new XmlDocument{XmlResolver=null};doc.Load(source);foreach(XmlAttribute a in doc.SelectNodes("//@Text | //@Content | //@ToolTip | //@AutomationProperties.Name"))a.Value=T(a.Value);using(var r=new XmlNodeReader(doc))return (Window)XamlReader.Load(r);}
   internal static string ValueLabel(string id,string value){return id=="builtin"||id=="settings"?T(value):value;}
-  internal static string ResolveDefaultProfile(string name,IEnumerable<Profile> profiles){
+  internal static string ResolveDefaultProfile(string name,IEnumerable<Profile> profiles,string fallback){
    if(profiles.Any(p=>p.Name==name))return name;
    foreach(var key in new[]{"Работа","Игры"}){var labels=new[]{key,strings[key]["uk"],strings[key]["en"]};if(labels.Contains(name)){var other=profiles.FirstOrDefault(p=>labels.Contains(p.Name));if(other!=null)return other.Name;}}
-   return name;
+   return fallback;
   }
  }
  internal sealed partial class Studio {

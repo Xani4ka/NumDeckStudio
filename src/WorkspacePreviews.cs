@@ -84,10 +84,10 @@ namespace NumDeck {
    Check(results.Children.Count==1&&!next.IsEnabled&&AutomationProperties.GetName(results.Children[0]).EndsWith("999"),"library filters without case/space sensitivity and resets pagination");
    search.Text=Loc.T("нет совпадений");Check(results.Children.Count==1&&results.Children[0] is TextBlock,"library shows an empty-search state");
    var artPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settings),"test-art.png");
-   var marker=System.Windows.Media.Imaging.BitmapSource.Create(2,2,96,96,System.Windows.Media.PixelFormats.Bgra32,null,Enumerable.Repeat((byte)255,16).ToArray(),8);
+   var marker=System.Windows.Media.Imaging.BitmapSource.Create(12,120,96,96,System.Windows.Media.PixelFormats.Bgra32,null,Enumerable.Repeat((byte)255,12*120*4).ToArray(),12*4);
    var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(marker));
    using(var stream=System.IO.File.Create(artPath))encoder.Save(stream);
-   var id=ImportArt(artPath);Check(SafeArtId(id)&&GetArt(id)!=null,"local image imports and decodes");
+   var draft=PrepareArt(artPath);var id=draft.Id;Check(!System.IO.File.Exists(System.IO.Path.Combine(ArtDirectory,id+".png")),"preview does not persist uncommitted artwork");CommitArt(draft);Check(SafeArtId(id)&&GetArt(id).PixelWidth==12&&GetArt(id).PixelHeight==120,"local image imports and decodes");
    Profile.Image=id;Profile.Icon="game";Profile.Slots["8"].Image=id;Changed();FlushForTest();
    saved=Store.Load(settings);var profile=saved.Profiles[state.Active];
    Check(profile.Image==id&&profile.Icon=="game"&&profile.Slots["8"].Image==id&&profile.Slots["8"].Icon=="game","images and icons survive reload on profiles and tiles");

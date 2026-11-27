@@ -78,6 +78,9 @@ namespace NumDeck {
    Get<Button>("RenameProfile").Content=Icon("tune",Glyph,16);
    Get<Button>("Simulate").Content=IconLabel("play",Ink,Loc.T("Симуляция"));
    Get<Button>("TestNumPad").Click+=(s,e)=>OpenPadWizard();
+   Get<Button>("AppSettings").Click+=(s,e)=>OpenLogonSettings();
+   Get<Button>("EnableLogon").Click+=(s,e)=>ApplyLogonChoice(true);
+   Get<Button>("DeclineLogon").Click+=(s,e)=>ApplyLogonChoice(null);
    Get<Button>("ChooseLanguage").Click+=(s,e)=>ChooseLanguage();
    InitializeJournal();InitializeWorkspace();InitializeHistory();DrawAll();DrawCatalog();
   }
@@ -123,7 +126,7 @@ namespace NumDeck {
   void ChooseProfile() {if(!running)ShowChoices(Get<Button>("Profiles"),ProfileChoices(),218);}
   void SwitchProfile(int index) {
    if(running || index==state.Active)return;
-   state.Active=index; Changed();DrawAll(); status.Text=Loc.T("Профиль: ")+Profile.Name;SaveProfileChange();
+   profileNavigation++;state.Active=index; Changed();DrawAll(); status.Text=Loc.T("Профиль: ")+Profile.Name;SaveProfileChange();
   }
   void ChooseLayout() {
    if(running)return;var choices=new List<Choice>();
@@ -240,7 +243,7 @@ namespace NumDeck {
    if(slot!=null&&slot.Steps.Count>=24){status.Text=mode==WorkspaceMode.Canvas?Loc.T("До 24 шагов в сценарии."):Loc.T("До 24 шагов на клавишу.");return;}
    RecordEdit(Loc.T("Добавить «")+a.Name+Loc.T("»"));
    if(slot==null)Profile.Slots[selected]=slot=new Slot();
-   var step=a.Make();if(step.Id=="profile")step.Value=Loc.ResolveDefaultProfile(step.Value,state.Profiles);
+   var step=a.Make();if(step.Id=="profile")step.Value=Loc.ResolveDefaultProfile(step.Value,state.Profiles,Profile.Name);
    if(mode==WorkspaceMode.Canvas&&(position.HasValue||slot.Steps.Any(x=>x.CanvasX.HasValue||x.CanvasY.HasValue))) {
     PinPositions(slot);PlaceNewStep(slot,step,position??DefaultStepPosition(slot.Steps.Count));
    }
@@ -418,7 +421,7 @@ namespace NumDeck {
   }
   void EditProfile(bool add,Profile target=null) {if(!running)BuildProfileDialog(add,target).ShowDialog();}
   Window BuildProfileDialog(bool add,Profile target=null) {
-   var edited=target??Profile;
+   var edited=target??Profile;ArtDraft profileDraft=null;
    var parts=TupleDialog(add?Loc.T("Новый профиль"):Loc.T("Настройки профиля"),457,309);var dialog=parts.Item1;var body=parts.Item2;
    string old=edited.Name,icon=add?"layers":edited.Icon,image=add?null:edited.Image;
    body.Children.Add(Wrap(add?Loc.T("Профиль хранит отдельный набор назначений."):Loc.T("Новое имя обновится и в шагах переключения профиля.")));
@@ -426,7 +429,7 @@ namespace NumDeck {
    var artRow=new DockPanel {Margin=new Thickness(0,10,0,0)};body.Children.Add(artRow);
    var pic=new Border {Width=40,Height=40,Background=B("#373737"),Margin=new Thickness(0,0,9,0),CornerRadius=new CornerRadius(6),Child=ArtGlyph(icon,image,"layers",Glyph,28)};
    DockPanel.SetDock(pic,Dock.Left);artRow.Children.Add(pic);
-   var customize=Btn(Loc.T("Изменить значок…"),()=>EditArt(icon,image,"layers",(chosen,loaded)=>{icon=chosen;image=loaded;pic.Child=ArtGlyph(icon,image,"layers",Glyph,28);},dialog));
+   var customize=Btn(Loc.T("Изменить значок…"),()=>EditArt(icon,image,"layers",(chosen,loaded,draft)=>{icon=chosen;image=loaded;profileDraft=draft;pic.Child=DraftGlyph(icon,image,"layers",Glyph,28,draft);},dialog,profileDraft));
    customize.Height=30;customize.HorizontalAlignment=HorizontalAlignment.Left;artRow.Children.Add(customize);
    var feedback=Wrap("",11,"#EEEEEE");feedback.Margin=new Thickness(0,5,0,0);body.Children.Add(feedback);
    bool applied=false;
@@ -436,6 +439,7 @@ namespace NumDeck {
     if(name.Length==0) {feedback.Text=Loc.T("Введи имя профиля.");return;}
     if(state.Profiles.Any(p=>(add || p!=edited)&&String.Equals(name,p.Name,StringComparison.OrdinalIgnoreCase))) {feedback.Text=Loc.T("Такой профиль уже есть.");return;}
     if(!add&&name==edited.Name&&(icon??"layers")==edited.Icon&&image==edited.Image){dialog.Close();return;}
+    try{CommitArt(profileDraft);}catch(Exception ex){feedback.Text=ex.Message;return;}
     RecordEdit(add?Loc.T("Создать профиль"):Loc.T("Настроить профиль"));
     if(add) {state.Profiles.Add(new Profile(name,icon??"layers",Catalog.Violet) {Image=image});state.Active=state.Profiles.Count-1;}
     else {edited.Name=name;edited.Icon=icon??"layers";edited.Image=image;RenameProfileTargets(old,name);}
@@ -504,9 +508,10 @@ namespace NumDeck {
     string codeWarning=commandCount==0?"":Loc.T("В цепочке есть запуск кода, скрипта или программы: ")+commandCount+Loc.T(". Они выполняются без песочницы, с твоими правами. Проверь код и пути перед запуском.\n\n");
     string summary=Loc.T("Выполнить шаги сейчас?\n\n")+codeWarning+safety+String.Join("\n",steps.Take(8).Select(Describe));
     if(steps.Count>8)summary+=Loc.T("\n… и ещё ")+(steps.Count-8);
-    if((!physical||commandCount>0)&&!Ask(physical?Loc.T("NumPad: подтвердить запуск кода"):Loc.T("Ручной запуск"),summary,Loc.T("Выполнить"))){status.Text=Loc.T("Запуск отменён.");return;}
+    if((!physical||commandCount>0)&&!Ask(physical?Loc.T("NumPad: подтвердить запуск кода"):Loc.T("Ручной запуск"),summary,Loc.T("Выполнить"),null,commandCount==0?null:CommandDetails(steps))){status.Text=Loc.T("Запуск отменён.");return;}
     token.ThrowIfCancellationRequested();
     LogLine(physical?"NumPad · "+padLabel:Loc.T("Ручной запуск"));
+    uint? copiedFrom=null;
     foreach(var step in steps) {
      token.ThrowIfCancellationRequested();
      bool sends=Catalog.SendsKeys(step.Id);
@@ -515,6 +520,9 @@ namespace NumDeck {
       EnsureInputTarget(target,localModifier&&window.IsActive&&window.IsEnabled&&padDialog==null?editorTarget:IntPtr.Zero);
      }
      status.Text=Loc.T("Шаг ")+(done+1)+Loc.T(" из ")+steps.Count+"…";
+     if(step.Id=="copy")copiedFrom=GetClipboardSequenceNumber();
+     else if(step.Id=="cliptrim"&&copiedFrom.HasValue){await WaitForClipboardChange(copiedFrom.Value,GetClipboardSequenceNumber,token);copiedFrom=null;}
+     else if(step.Id!="delay")copiedFrom=null;
      await Execute(step,token,target);done++;if(journalEnabled)LogLine(done.ToString("00")+"  "+Describe(step));
      // Let the foreground app consume a chord before checking focus for the next step.
      if(sends && done<steps.Count)await Task.Delay(100,token);
@@ -536,6 +544,19 @@ namespace NumDeck {
     if(error!=null)return Loc.T("Шаг ")+(i+1)+": "+error;
    }
    return null;
+  }
+  static string CommandDetails(List<Step> steps){
+   var text=new StringBuilder();for(int i=0;i<steps.Count;i++){var c=steps[i];if(!CommandActions.IsCommand(c.Id))continue;
+    text.Append("\n\n").Append(i+1).Append(". ").Append(Catalog.Find(c.Id).Name).Append('\n').Append(c.Value);
+    foreach(var field in new[]{new[]{Loc.T("Аргументы"),c.Arguments},new[]{Loc.T("Интерпретатор"),c.Interpreter},new[]{Loc.T("Рабочая папка"),c.WorkingFolder}})
+     if(!String.IsNullOrWhiteSpace(field[1]))text.Append('\n').Append(field[0]).Append(": ").Append(field[1]);
+   }return text.ToString();
+  }
+  [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+  static async Task WaitForClipboardChange(uint before,Func<uint> read,CancellationToken token,int timeout=1500){
+   var timer=Stopwatch.StartNew();while(true){token.ThrowIfCancellationRequested();uint now=read();if(before!=0&&now!=0&&now!=before)return;
+    if(timer.ElapsedMilliseconds>=timeout)throw new InvalidOperationException(Loc.T("Буфер не обновился после копирования. Текст не изменён."));await Task.Delay(30,token);
+   }
   }
   static bool CanTapModifierInEditor(List<Step> steps,IntPtr target,IntPtr editor){
    ushort[] keys;return editor!=IntPtr.Zero&&editor==target&&steps.Count==1&&steps[0].Id=="press"&&MacroKeys.TryParse(steps[0].Value,true,out keys)&&MacroKeys.IsModifier(keys[0]);
@@ -581,7 +602,7 @@ namespace NumDeck {
     case "type": MacroKeys.Send(MacroKeys.TextEvents(step.Value));break;
     case "clip": Clipboard.SetText(step.Value); break;
     case "delay": await Task.Delay(Int32.Parse(value,System.Globalization.CultureInfo.InvariantCulture),token);break;
-    case "profile": state.Active=state.Profiles.FindIndex(p=>String.Equals(p.Name,value,StringComparison.OrdinalIgnoreCase));Changed();DrawProfiles();DrawBoard();break;
+    case "profile": profileNavigation++;state.Active=state.Profiles.FindIndex(p=>String.Equals(p.Name,value,StringComparison.OrdinalIgnoreCase));Changed();DrawProfiles();DrawBoard();break;
     case "mute": Media(0xAD);break;
     case "voldown": Media(0xAE);break;
     case "volup": Media(0xAF);break;
@@ -667,7 +688,10 @@ namespace NumDeck {
   [STAThread] static void Main(string[] args) {
    bool bridgeTest=args.Length==2&&args[0]=="--test-wsl-bridge";
    bool startupTest=args.Length==2&&args[0]=="--test-startup";
-   bool test=startupTest||bridgeTest||args.Length==2 && args[0]=="--self-test";
+   bool tray=args.Length==1&&args[0]=="--tray";
+   bool trayTest=args.Length==2&&args[0]=="--test-tray";
+   bool captionTest=args.Length==2&&(args[0]=="--test-splash-hide"||args[0]=="--test-splash-minimize");
+   bool test=captionTest||trayTest||startupTest||bridgeTest||args.Length==2 && args[0]=="--self-test";
    bool render=args.Length==2 && (args[0]=="--render"||args[0].StartsWith("--render-",StringComparison.Ordinal));
    string temp=Path.Combine(Path.GetTempPath(),"NumDeck-"+Guid.NewGuid().ToString("N"));
    string config=test||render?Path.Combine(temp,"settings.json"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NumDeckStudio","settings.json");
@@ -676,10 +700,17 @@ namespace NumDeck {
     Loc.Initialize(config,test||render?(Environment.GetEnvironmentVariable("NUMDECK_TEST_LANGUAGE")??"ru"):null);
     if(!test&&!render) {
      lease=SettingsLease.TryAcquire(config);
-     if(lease==null){if(!SignalResident()){Environment.ExitCode=2;StartupProblem(Loc.T("Возможно, в трее работает предыдущая версия. Нажми стрелку ^ рядом с часами → правой кнопкой на NumDeck Studio → Выход. Затем открой новую версию."));}return;}
+     if(lease==null){if(!tray&&!SignalResident()){Environment.ExitCode=2;StartupProblem(Loc.T("Возможно, в трее работает предыдущая версия. Нажми стрелку ^ рядом с часами → правой кнопкой на NumDeck Studio → Выход. Затем открой новую версию."));}return;}
      activate=new EventWaitHandle(false,EventResetMode.AutoReset,ActivationName());
     }
-    var app=new Application();bool tray=args.Length==1&&args[0]=="--tray";
+    var app=new Application();
+    if(captionTest){
+     bool hide=args[0]=="--test-splash-hide",passed=false;StartupSplash.Run(app,config,editor=>{
+      var splash=app.MainWindow;var buttons=(StackPanel)splash.FindName("CaptionActions");((Button)buttons.Children[hide?1:0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+      bool acted=hide?!splash.IsVisible:splash.WindowState==WindowState.Minimized;
+      editor.Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>{passed=acted&&app.MainWindow==editor.Window&&!editor.Window.IsVisible&&!app.Windows.Cast<Window>().Contains(splash);app.Shutdown();}));
+     },message=>{throw new InvalidOperationException(message);});Studio.Check(passed,"background handoff after caption click");File.WriteAllText(args[1],"PASS: splash caption action and background editor handoff.");return;
+    }
     if(startupTest){
      bool handedOff=false;string failure=null;StartupSplash.Run(app,config,editor=>{
       Studio.Check(!editor.Window.IsVisible&&app.MainWindow.IsVisible&&app.MainWindow!=editor.Window,"splash before editor");editor.Window.ShowActivated=false;
@@ -688,18 +719,27 @@ namespace NumDeck {
      },error=>failure=error);Studio.Check(handedOff&&failure==null,"startup handoff: "+failure);File.WriteAllText(args[1],"PASS: visible splash -> prepared editor -> splash closed; isolated settings, no physical device.");return;
     }
     if(!test&&!render&&!tray){StartupSplash.Run(app,config,editor=>{
-      editor.InitializeResident();editor.Window.Loaded+=(s,e)=>{if(listener==null)listener=ListenForActivation(editor,activate);};if(args.Length==1&&(args[0]=="--pair-pad"||args[0]=="--finish-setup"&&editor.NeedsPairing)){
+      editor.InitializeResident();editor.OfferLogon();editor.Window.SourceInitialized+=(s,e)=>{if(listener==null)listener=ListenForActivation(editor,activate);};if(args.Length==1&&(args[0]=="--pair-pad"||args[0]=="--finish-setup"&&editor.NeedsPairing)){
        EventHandler pair=null;pair=(s,e)=>{editor.Window.ContentRendered-=pair;editor.Window.Dispatcher.BeginInvoke(new Action(editor.OpenPadWizard));};editor.Window.ContentRendered+=pair;
       }
      },StartupProblem);return;}
     var studio=new Studio(config);
+    if(trayTest){
+     string key=@"Software\NumDeckTest-"+Guid.NewGuid().ToString("N");string exe=typeof(Studio).Assembly.Location;
+     try{LogonStart.Retarget(key,exe);Studio.Check(!LogonStart.Registered(key),"opt-in only");LogonStart.Set(key,exe,true);
+      LogonStart.Retarget(key,exe+" updated.exe");using(var k=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key))Studio.Check((string)k.GetValue("NumDeckStudio")=="\""+exe+" updated.exe\" --tray","quoted logon command after update");
+      LogonStart.Set(key,exe,false);Studio.Check(!LogonStart.Registered(key),"logon disabled");studio.VerifyLogonOffer(key);
+     }finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key,false);}
+     StartHidden(app,studio);var timer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(8)};
+     timer.Tick+=(s,e)=>{timer.Stop();Studio.Check(!studio.Window.IsVisible,"hidden tray startup");using(var p=Process.GetCurrentProcess())File.WriteAllText(args[1],String.Format("PASS: tray startup, enable/update/disable; idle at 8 s: working set {0:F1} MiB, private bytes {1:F1} MiB (no paired device).",p.WorkingSet64/1048576.0,p.PrivateMemorySize64/1048576.0));app.Shutdown();};timer.Start();app.Run();return;
+    }
     if(test) {
      app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
      SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
      if(bridgeTest){Studio.WaitForTest(studio.VerifyWslPipe());File.WriteAllText(args[1],"PASS: isolated WSL fixture -> evdev packet decoder -> Windows pipe -> active-profile actions (all 23 external keys), no hardware transfer or user settings.");return;}
      studio.VerifyLocalization();StartupSplash.VerifyMotion();SelfTest(studio);
      File.WriteAllText(Path.ChangeExtension(args[1],"layout.txt"),studio.VerifyVisualLayouts());
-     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
+     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyAuditFixes();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
      File.WriteAllText(args[1],"PASS: WPF layouts and docking, independent canvas, scenario refs and 1001-item storage, tile move/cut/copy/paste/delete, library search/paging, art round-trip, stale references, instance lock, background saves, editor undo/redo, tile action presets, script execution and utilities, key sequence guards and validation.");return;
     }
     if(render) {
@@ -716,13 +756,14 @@ namespace NumDeck {
      var surface=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);surface.Render(content);
      var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(surface));using(var fs=File.Create(args[1]))png.Save(fs);return;
     }
-    studio.InitializeResident();listener=ListenForActivation(studio,activate);app.MainWindow=studio.Window;new WindowInteropHelper(studio.Window).EnsureHandle();app.Run();
+    StartHidden(app,studio);listener=ListenForActivation(studio,activate);app.Run();
    }catch(Exception ex){if(test||render) {File.WriteAllText(args[1]+".error.txt",ex.ToString());Environment.ExitCode=1;} else StartupProblem(ex.Message);}
    finally {if(listener!=null)listener.Unregister(null);if(activate!=null)activate.Dispose();if(lease!=null)lease.Dispose();if(test&&Directory.Exists(temp)){File.Delete(config+".previous");File.Delete(config);}if((test||render)&&Directory.Exists(temp))Directory.Delete(temp);}
   }
   static RegisteredWaitHandle ListenForActivation(Studio studio,EventWaitHandle activate){
    return ThreadPool.RegisterWaitForSingleObject(activate,(o,timeout)=>{var d=studio.Window.Dispatcher;if(!d.HasShutdownStarted)d.BeginInvoke(new Action(studio.ShowFromSecondLaunch));},null,Timeout.Infinite,false);
   }
+  static void StartHidden(Application app,Studio studio){studio.InitializeResident();app.MainWindow=studio.Window;new WindowInteropHelper(studio.Window).EnsureHandle();}
   static void StartupProblem(string error) {
    var w=new Window {Width=480,Height=200,Title="NumDeck Studio",ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen};
    var text=new TextBlock {Text=Loc.T("Не удалось открыть редактор.\n\n")+error,TextWrapping=TextWrapping.Wrap,Foreground=WindowFrame.Brush("#E5E5E5"),Margin=new Thickness(20)};

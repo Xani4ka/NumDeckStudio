@@ -22,6 +22,9 @@ namespace NumDeck {
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
   // Logical token only: keypad Return shares VK_RETURN but has the E0 prefix.
   internal const ushort NumEnter=0x10D;
+  static readonly int[] NavVk={0x24,0x26,0x21,0x25,0x0C,0x27,0x23,0x28,0x22,0x2D,0x2E};
+  static readonly int[] NavScan={71,72,73,75,76,77,79,80,81,82,83};
+  static readonly string[] NavName={"NumHome","NumUp","NumPageUp","NumLeft","NumClear","NumRight","NumEnd","NumDown","NumPageDown","NumInsert","NumDelete"};
   static readonly Dictionary<string,ushort> Modifiers=new Dictionary<string,ushort>(StringComparer.OrdinalIgnoreCase) {
    {"LeftCtrl",0xA2},{"RightCtrl",0xA3},{"LeftShift",0xA0},{"RightShift",0xA1},
    {"LeftAlt",0xA4},{"RightAlt",0xA5},{"LeftWin",0x5B},{"RightWin",0x5C},
@@ -40,6 +43,7 @@ namespace NumDeck {
   internal static bool IsModifier(ushort vk){return Modifiers.ContainsValue(vk);}
   static ushort KeyCode(string token) {
    ushort code;
+   int nav=Array.FindIndex(NavName,name=>String.Equals(name,token,StringComparison.OrdinalIgnoreCase));if(nav>=0)return (ushort)(0x200+nav);
    if(Names.TryGetValue(token,out code))return code;
    if(token.Length==1) {
     char ch=Char.ToUpperInvariant(token[0]);
@@ -74,6 +78,7 @@ namespace NumDeck {
   }
   internal static string RecordedName(int vk,int scan,bool extended) {
    // WM_KEYDOWN may report generic modifier VKs; use the physical message bits.
+   int nav=Array.IndexOf(NavScan,scan);if(!extended&&nav>=0&&NavVk[nav]==vk)return NavName[nav];
    switch(vk){
     case 0x10: return scan==0x36?"RightShift":scan==0x2A?"LeftShift":null;
     case 0x11: return extended?"RightCtrl":"LeftCtrl";
@@ -92,6 +97,7 @@ namespace NumDeck {
   static Input Event(ushort vk,ushort scan,uint flags) {return new Input {Type=1,Data=new Payload {K=new Keyboard {Vk=vk,Scan=scan,Flags=flags}}};}
   static bool IsExtended(ushort vk) {return (vk>=0x21&&vk<=0x28)||vk==0x2C||vk==0x2D||vk==0x2E||(vk>=0x5B&&vk<=0x5D)||vk==0x90||vk==0x6F||vk==0xA3||vk==0xA5||(vk>=0xA6&&vk<=0xB7);}
   static Input KeyEvent(ushort key,uint direction){
+   int nav=key-0x200;if(nav>=0&&nav<NavScan.Length)return Event(0,(ushort)NavScan[nav],0x08|direction);
    if(key==NumEnter)return Event(0x0D,0x1C,Extended|direction);
    ushort scan=key==0xA1?(ushort)0x36:key==0xA0?(ushort)0x2A:key==0xA2||key==0xA3?(ushort)0x1D:key==0xA4||key==0xA5?(ushort)0x38:(ushort)0;
    return Event(key,scan,direction|(IsExtended(key)?Extended:0));

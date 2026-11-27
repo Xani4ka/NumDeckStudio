@@ -12,6 +12,10 @@ namespace NumDeck {
   internal static Window Create(){
    Window splash;using(var stream=typeof(StartupSplash).Assembly.GetManifestResourceStream("NumDeck.StartupSplash.xaml"))splash=Loc.LoadWindow(stream);
    WindowFrame.SetIcon(splash);((Image)splash.FindName("Brand")).Source=splash.Icon;
+   var drag=(Border)splash.FindName("DragArea");drag.MouseLeftButtonDown+=(s,e)=>{if(e.LeftButton==System.Windows.Input.MouseButtonState.Pressed)splash.DragMove();};
+   var buttons=(StackPanel)splash.FindName("CaptionActions");
+   buttons.Children.Add(WindowFrame.CaptionButton(Loc.T("Свернуть"),"M2 7 H12",false,()=>splash.WindowState=WindowState.Minimized,true));
+   buttons.Children.Add(WindowFrame.CaptionButton(Loc.T("Скрыть в трей"),"M3 3 L11 11 M11 3 L3 11",true,()=>splash.Hide(),true));
    var keys=(Canvas)splash.FindName("Keys");
    for(int i=0;i<9;i++){
     if(i==5)continue; // One empty cell gives each key room to slide without overlapping.
@@ -56,6 +60,7 @@ namespace NumDeck {
      ready(studio);new System.Windows.Interop.WindowInteropHelper(studio.Window).EnsureHandle();var pad=studio.PendingPadStartup;
      if(!pad.IsCompleted){((TextBlock)splash.FindName("Stage")).Text=Loc.T("Подключение внешнего NumPad…");await pad;}if(closed)return;
      app.MainWindow=studio.Window;committed=true;app.ShutdownMode=ShutdownMode.OnMainWindowClose;
+     if(!splash.IsVisible||splash.WindowState==WindowState.Minimized){splash.Close();return;}
      EventHandler shown=null;shown=(sender,args)=>{studio.Window.ContentRendered-=shown;if(!closed)splash.Close();};studio.Window.ContentRendered+=shown;studio.Window.Show();
     }catch(Exception ex){Environment.ExitCode=1;committed=true;if(!closed)splash.Close();try{failed(ex.Message);}finally{app.Shutdown(1);}}
    };

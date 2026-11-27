@@ -17,7 +17,7 @@ namespace NumDeck {
   internal void LostFocus(){pressed=IntPtr.Zero;}
   internal bool Sample(IntPtr device,ushort scan,ushort flags,ushort vk) {
    if(Stage==2||device==IntPtr.Zero||(flags&6)!=0)return false;
-   bool padFive=scan==0x4c&&(vk==0x65||vk==0x0c);
+   bool padFive=Stage==1&&scan==0x4c&&(vk==0x65||vk==0x0c);
    bool topFive=Stage==0&&scan==0x06&&vk==0x35;
    if(!padFive&&!topFive)return false;
    if((flags&1)==0){pressed=device;pressedScan=scan;return false;}
@@ -54,10 +54,10 @@ namespace NumDeck {
    test.Sample(b,76,0,12);Check(test.Sample(b,76,1,12)&&test.External==b,"external Num5 with NumLock off pairs after top-row 5");
    test.Reset();test.Sample(a,6,0,53);test.Sample(a,6,1,53);test.Sample(a,76,0,101);test.Sample(a,76,1,101);
    Check(!test.Distinct&&test.External==IntPtr.Zero,"main keyboard cannot be bound as external pad");test.Reset();
-   test.Sample(a,76,0,101);test.LostFocus();Check(!test.Sample(a,76,1,101),"release after focus loss is ignored");
-   test.Sample(a,76,0,101);test.Sample(a,76,0,101);Check(test.Sample(a,76,1,101)&&test.Stage==1,"one press and release, not auto-repeat");
+   test.Sample(a,6,0,53);test.LostFocus();Check(!test.Sample(a,6,1,53),"release after focus loss is ignored");
+   test.Sample(a,6,0,53);test.Sample(a,6,0,53);Check(test.Sample(a,6,1,53)&&test.Stage==1,"one press and release, not auto-repeat");
    test.Sample(b,76,0,12);Check(test.Sample(b,76,1,12)&&test.Distinct,"separate devices with different NumLock states");
-   test.Reset();for(int i=0;i<2;i++){test.Sample(a,76,0,12);test.Sample(a,76,1,12);}Check(test.Stage==2&&!test.Distinct,"same device is not accepted as separate");
+   test.Reset();for(int i=0;i<2;i++){test.Sample(a,76,0,12);test.Sample(a,76,1,12);}Check(test.Stage==0&&!test.Distinct,"keypad cannot identify the main keyboard");
   }
  }
 }

@@ -21,8 +21,18 @@ namespace NumDeck {
    graphScroll.ScrollToHome();
   }
   SavedScenario CreateFromRecipe(Recipe recipe,bool assign) {
+   var scenario=new SavedScenario(recipe.Name);
+   foreach(var step in recipe.Steps){var copy=step.Copy();if(copy.Id=="profile"){
+     copy.Value=Loc.ResolveDefaultProfile(step.Value,state.Profiles,null);
+     if(copy.Value==null){var modal=TupleDialog(Loc.T("Сменить профиль"),400,235);
+      modal.Item2.Children.Add(Wrap(Loc.T("Профиль «")+step.Value+Loc.T("» не найден.")));
+      var targets=new ComboBox{ItemsSource=state.Profiles.Select(p=>p.Name).ToList(),SelectedIndex=state.Active};modal.Item2.Children.Add(targets);
+      modal.Item2.Children.Add(Btn(Loc.T("Применить"),()=>modal.Item1.DialogResult=true));
+      if(modal.Item1.ShowDialog()!=true)return null;copy.Value=(string)targets.SelectedItem;
+     }
+    }scenario.Content.Steps.Add(copy);
+   }
    RecordEdit(assign?Loc.T("Создать и назначить сценарий"):Loc.T("Создать сценарий из шаблона"));
-   var scenario=new SavedScenario(recipe.Name);scenario.Content.Steps.AddRange(recipe.Steps.Select(step=>{var copy=step.Copy();if(copy.Id=="profile")copy.Value=Loc.ResolveDefaultProfile(copy.Value,state.Profiles);return copy;}));
    state.Scenarios.Add(scenario);
    if(assign)AttachScenario(scenario,false);else OpenScenario(scenario);
    return scenario;
@@ -50,7 +60,7 @@ namespace NumDeck {
     foreach(var member in match.Content.Steps)yield return member;
    }
   }
-  string ScenarioLabel(Step step) {var item=FindScenario(step.Value);return item==null?Loc.T("Сценарий недоступен"):item.Content.Title;}
+  string ScenarioLabel(Step step) {var item=FindScenario(step.Value);return item==null?Loc.T("Сценарий недоступен"):String.IsNullOrWhiteSpace(item.Content.Title)?Loc.T("Без названия"):item.Content.Title;}
   int ScenarioUsers(SavedScenario item) {return state.Profiles.Sum(p=>p.Slots.Values.Count(k=>k.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==item.Id)));}
   void ManageScenario(Button button) {
    var scenario=FindScenario(state.ActiveScenario);if(running||scenario==null)return;

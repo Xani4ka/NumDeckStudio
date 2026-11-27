@@ -47,13 +47,16 @@ namespace NumDeck {
    debounce.Stop();
    if(!dirty&&!IsSaving)return;
    e.Cancel=true;closing=true;window.IsEnabled=false;
+   await CloseAfterSave(error=>Ask(Loc.T("Не удалось сохранить настройки"),error.Message+Loc.T("\n\nВыйти без сохранения последних изменений?"),Loc.T("Выйти без сохранения")));
+  }
+  async Task CloseAfterSave(Func<Exception,bool> discard){
    // Return from the original Closing event before invoking Close again.
    await Dispatcher.Yield();
    var error=await FlushAsync();
    if(error!=null) {
     window.IsEnabled=true;
-    if(!Ask(Loc.T("Не удалось сохранить настройки"),error.Message+Loc.T("\n\nВыйти без сохранения последних изменений?"),Loc.T("Выйти без сохранения"))) {
-     closing=false;return;
+    if(!discard(error)) {
+     exitResident=false;closing=false;return;
     }
    }
    closeApproved=true;window.Close();

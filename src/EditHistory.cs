@@ -11,14 +11,16 @@ namespace NumDeck {
   TextBox historyText;
   Button undoButton,redoButton;
 
+  long profileNavigation;
   sealed class EditEntry {
    internal string Label,Key;
+   internal long Navigation;
    internal WorkspaceMode Mode;
    internal StudioState State;
    internal Slot Clipboard;
   }
   EditEntry CaptureEdit(string label) {
-   return new EditEntry {Label=label,Key=selected,Mode=mode,State=state.Copy(),Clipboard=carriedSlot==null?null:carriedSlot.Copy()};
+   return new EditEntry {Navigation=profileNavigation,Label=label,Key=selected,Mode=mode,State=state.Copy(),Clipboard=carriedSlot==null?null:carriedSlot.Copy()};
   }
   void RecordEdit(string label,TextBox field=null) {
    if(field!=null&&field==historyText)return;
@@ -59,8 +61,9 @@ namespace NumDeck {
    ClosePopup();historyText=null;
    var edit=from[from.Count-1];from.RemoveAt(from.Count-1);to.Add(CaptureEdit(edit.Label));
    // Restore editor content and its context, not workspace docking or the physical layout.
+   int keep=edit.Navigation==profileNavigation?-1:edit.State.Profiles.FindIndex(p=>p.HistoryId==Profile.HistoryId);
    state.Profiles=edit.State.Profiles;state.Scenarios=edit.State.Scenarios;
-   state.Active=edit.State.Active;state.ActiveScenario=edit.State.ActiveScenario;
+   state.Active=keep>=0?keep:edit.State.Active;state.ActiveScenario=edit.State.ActiveScenario;
    carriedSlot=edit.Clipboard;selected=edit.Key;
    bool changeMode=mode!=edit.Mode;mode=edit.Mode;
    canvasSlot=null;canvasSelection=null;inspectorSlot=null;inspectorStep=0;

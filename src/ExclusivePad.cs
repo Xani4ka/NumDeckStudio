@@ -18,6 +18,12 @@ namespace NumDeck {
   }
   PadSession exclusive;string lastPadError;
   static readonly HashSet<string> BridgeCodes=new HashSet<string>(StandardPad().Keys,StringComparer.Ordinal);
+  static string UnsupportedBindings(Dictionary<string,string> map){
+   if(map==null)return null;
+   // The Go reader emits the E0 Num Lock code; its non-E0 Windows alias is not an independent key.
+   var missing=map.Where(p=>!BridgeCodes.Contains(p.Key)||p.Key=="S45:0"&&(!map.ContainsKey("S45:2")||map["S45:2"]!=p.Value)).Select(p=>p.Value+" ("+p.Key+")").ToArray();
+   return missing.Length==0?null:Loc.T("Эти назначения не поддерживаются в режиме «Только макросы»: ")+String.Join(", ",missing);
+  }
   static string BridgeError(string reason){
    switch(reason){
     case "BIND_REQUIRED":return Loc.T("Нет разрешения для USB. В настройках NumPad выбери «Только макросы» для однократного разрешения этого устройства.");
@@ -46,6 +52,7 @@ namespace NumDeck {
   }
   internal async void BeginExclusive(bool allowBind){
    if(exclusive!=null||closing||exitResident||String.IsNullOrEmpty(state.PadPath))return;
+   string unsupported=UnsupportedBindings(state.PadKeys);if(unsupported!=null){lastPadError=unsupported;status.Text=unsupported;TrayNotice(unsupported);return;}
    var session=new PadSession();lastPadError=null;exclusive=session;heldPad.Clear();status.Text=Loc.T("Подключение NumPad в режиме «Только макросы»…");
    if(!allowBind)BoundAutomaticStart(session);
    try {
