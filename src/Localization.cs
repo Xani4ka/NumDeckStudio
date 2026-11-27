@@ -41,15 +41,13 @@ namespace NumDeck {
   // Static labels must not initialize before the language preference is loaded.
   static Studio(){}
   internal void VerifyLocalization(){
-   Check((string)Get<Button>("ChooseLanguage").Content==Loc.T("Язык"),"XAML language label");
-   Check((string)Get<Button>("TestNumPad").Content==Loc.T("Настроить NumPad"),"XAML pairing label");
    Check(Catalog.Find("app").Name==Loc.T("Открыть программу"),"localized catalog initialized before first use");
    Check(Catalog.Find("builtin").Make().Value=="Блокнот"&&Catalog.Settings.Contains("Микшер громкости"),"stored Windows options are language independent");
    Check(Loc.ValueLabel("type","Блокнот")=="Блокнот"&&Loc.ValueLabel("builtin","Блокнот")==Loc.T("Блокнот"),"only built-in choice values are translated");
    var original=Loc.Language;var next=original=="en"?"uk":"en";Loc.Save(next);Loc.Initialize(settings,null);Check(Loc.Language==next,"language preference survives reload");
    File.Delete(Path.Combine(Path.GetDirectoryName(settings),"language.txt"));Loc.Initialize(settings,original);
   }
-  void ChooseLanguage(){var button=Get<Button>("ChooseLanguage");var options=Loc.Codes.Select((code,i)=>new Choice(Loc.Names[i],null,code==Loc.Selected,()=>{
+  void ChooseLanguage(){var button=Get<Button>("AppSettings");var options=Loc.Codes.Select((code,i)=>new Choice(Loc.Names[i],null,code==Loc.Selected,()=>{
    if(code==Loc.Selected)return;
    try{Loc.Save(code);}catch(Exception ex){Notify(Loc.T("Не удалось сохранить настройки"),ex.Message);return;}
    Notify(Loc.T("Язык"),Loc.T("Выбранный язык появится при следующем запуске. Выйди через меню в трее и снова открой NumDeck Studio."));

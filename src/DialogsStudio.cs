@@ -90,7 +90,7 @@ namespace NumDeck {
    string filter=kind==PickKind.Program?Loc.T("Программы и ярлыки")+" (*.exe, *.lnk, *.url)|*.exe;*.lnk;*.url":kind==PickKind.Exe?"EXE (*.exe)|*.exe":kind==PickKind.Picture?Loc.T("Изображения")+"|*.png;*.jpg;*.jpeg;*.bmp;*.ico;*.gif":Loc.T("Все файлы")+" (*.*)|*.*";
    using(var dlg=new System.Windows.Forms.OpenFileDialog{Title=title,Filter=filter,InitialDirectory=dir,CheckFileExists=true,RestoreDirectory=true,DereferenceLinks=kind==PickKind.Picture||kind==PickKind.Exe,Multiselect=false,AutoUpgradeEnabled=true})return dlg.ShowDialog(parent)==System.Windows.Forms.DialogResult.OK?dlg.FileName:null;
   }
-  void PickPath(TextBox output,bool folder,bool executable=false,Window owner=null,bool pictures=false,bool shortcutsAllowed=false) {
+  void PickPath(TextBox output,bool folder,bool executable=false,Window owner=null,bool pictures=false,bool shortcutsAllowed=false,Action<ArtDraft> pasteArt=null) {
    if(running)return;var kind=folder?PickKind.Folder:shortcutsAllowed?PickKind.Program:executable?PickKind.Exe:pictures?PickKind.Picture:PickKind.File;
    var parts=TupleDialog(folder?Loc.T("Выбрать папку"):executable?Loc.T("Выбрать программу"):pictures?Loc.T("Выбрать изображение"):Loc.T("Выбрать файл"),640,558,owner);var dialog=parts.Item1;var body=parts.Item2;
    string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),active=home,chosen=null;int request=0;bool gone=false;dialog.Closed+=(s,e)=>gone=true;
@@ -98,6 +98,10 @@ namespace NumDeck {
    var header=new DockPanel {Margin=new Thickness(0,0,0,8)};body.Children.Add(header);
    var listing=new StackPanel();var area=new ScrollViewer {Height=283,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Content=listing};
    var feedback=Wrap("",11,Dim);feedback.Margin=new Thickness(0,7,0,9);
+   if(pasteArt!=null)dialog.PreviewKeyDown+=(s,e)=>{
+    if(e.Key!=Key.V||Keyboard.Modifiers!=ModifierKeys.Control)return;
+    try{var art=ClipboardArt();if(art!=null){pasteArt(art);e.Handled=true;dialog.DialogResult=true;}}catch(Exception ex){feedback.Text=ex.Message;e.Handled=true;}
+   };
    Func<string,Task> navigate=null;
    navigate=async path=>{
     int ticket=++request;chosen=null;path=(path??"").Trim();if(path.Length==0)path=home;

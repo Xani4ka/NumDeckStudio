@@ -1,6 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -38,15 +42,46 @@ internal static class NumDeckSetup {
  }
  static bool EditorRunning(){string lockfile=Path.Combine(AppData,@"NumDeckStudio\settings.json.lock");if(!File.Exists(lockfile))return false;try{using(File.Open(lockfile,FileMode.Open,FileAccess.ReadWrite,FileShare.None))return false;}catch(IOException){return true;}}
  static void Shortcut(string exe){dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));dynamic link=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"NumDeck Studio.lnk"));link.TargetPath=exe;link.WorkingDirectory=Path.GetDirectoryName(exe);link.IconLocation=exe+",0";link.Save();}
+ static class Loc {
+  static readonly Dictionary<string,Dictionary<string,string>> labels=Load();
+  static Dictionary<string,Dictionary<string,string>> Load(){using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("Setup.Locales"))using(var reader=new StreamReader(input))return new JavaScriptSerializer().Deserialize<Dictionary<string,Dictionary<string,string>>>(reader.ReadToEnd());}
+  internal static string T(string key){return lang=="ru"?key:labels[key][lang=="uk"?"uk":"en"];}
+ }
+ static Color C(string hex){return ColorTranslator.FromHtml(hex);}
+ static GraphicsPath Rounded(Rectangle r,int radius){var path=new GraphicsPath();int d=2*radius;path.AddArc(r.Left,r.Top,d,d,180,90);path.AddArc(r.Right-d,r.Top,d,d,270,90);path.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);path.AddArc(r.Left,r.Bottom-d,d,d,90,90);path.CloseFigure();return path;}
+ sealed class Surface:Panel {
+  internal Surface(){DoubleBuffered=true;}
+  protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var outline=Rounded(new Rectangle(0,0,Width-1,Height-1),8))using(var fill=new SolidBrush(C("#2B2D31")))using(var stroke=new Pen(C("#41454B"))){e.Graphics.FillPath(fill,outline);e.Graphics.DrawPath(stroke,outline);}}
+ }
+ sealed class PrimaryButton:Button {
+  bool hover,down;
+  internal PrimaryButton(){FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;DoubleBuffered=true;}
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;Invalidate();}
+  protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);down=true;Invalidate();}
+  protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);down=false;Invalidate();}
+  protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Parent.BackColor);using(var path=Rounded(new Rectangle(1,1,Width-2,Height-2),7))using(var brush=new SolidBrush(C(!Enabled?"#777D86":down?"#70AAEE":hover?"#A7CDFF":"#8CBEFD")))g.FillPath(brush,path);
+   TextRenderer.DrawText(g,Text,Font,ClientRectangle,C("#152335"),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-5,-5));}
+ }
+ [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int bytes);
+ static Label Caption(string text,Font font,Color color,int x,int y,int w,int h){return new Label{Text=text,Font=font,ForeColor=color,BackColor=Color.Transparent,Bounds=new Rectangle(x,y,w,h),TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false};}
+ static Form BuildForm(){
+   var form=new Form{Text="NumDeck Studio",Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location),AutoScaleDimensions=new SizeF(96,96),AutoScaleMode=AutoScaleMode.Dpi,ClientSize=new Size(472,292),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=C("#222326"),ForeColor=C("#EEEEEE"),Font=new Font("Segoe UI",10)};
+   form.HandleCreated+=(s,e)=>{try{int dark=1;if(DwmSetWindowAttribute(form.Handle,20,ref dark,4)!=0)DwmSetWindowAttribute(form.Handle,19,ref dark,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}};
+   var badge=new PictureBox{Image=form.Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(24,22,40,40)};
+   var heading=Caption("NumDeck Studio",new Font("Segoe UI Semibold",19),form.ForeColor,76,13,366,37);
+   var sub=Caption(Loc.T("Установка для текущего пользователя"),new Font("Segoe UI",9.5f),C("#ADB2BB"),78,49,365,22);
+   var card=new Surface{Bounds=new Rectangle(24,86,424,92)};
+   card.Controls.Add(Caption(Loc.T("Профили и назначения сохранятся"),new Font("Segoe UI Semibold",11),form.ForeColor,16,10,392,28));
+   card.Controls.Add(Caption(Loc.T("После установки NumDeck Studio можно открыть из меню «Пуск»."),new Font("Segoe UI",9.5f),C("#B0B4BB"),16,38,392,43));
+   var pair=new CheckBox{Checked=true,Text=Loc.T("Настроить NumPad, если он ещё не привязан"),Cursor=Cursors.Hand,Bounds=new Rectangle(25,186,423,36),TabIndex=0};
+   var footer=new Panel{Bounds=new Rectangle(0,232,472,60),BackColor=C("#292A2E")};footer.Paint+=(s,e)=>{using(var pen=new Pen(C("#393C41")))e.Graphics.DrawLine(pen,0,0,footer.Width,0);};
+   var install=new PrimaryButton{Text=Loc.T("Установить"),Font=new Font("Segoe UI Semibold",10),Bounds=new Rectangle(304,11,144,38)};footer.Controls.Add(install);form.AcceptButton=install;
+   install.Click+=(s,e)=>{try{if(EditorRunning()){MessageBox.Show(form,Loc.T("NumDeck Studio открыт. Щёлкни правой кнопкой по его значку рядом с часами и выбери «Выход». Затем нажми «Установить»."),form.Text);return;}install.Enabled=false;string exe=InstallFiles(Path.Combine(AppData,@"Programs\NumDeck Studio"));Shortcut(exe);NumDeck.LogonStart.Retarget(NumDeck.LogonStart.RunKey,exe);Process.Start(new ProcessStartInfo(exe,pair.Checked?"--finish-setup":""){WorkingDirectory=Path.GetDirectoryName(exe)});form.Close();}catch(Exception ex){install.Enabled=true;MessageBox.Show(form,ex.Message,form.Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}};
+   form.Controls.AddRange(new Control[]{badge,heading,sub,card,pair,footer});return form;
+ }
  [STAThread]static void Main(){Application.EnableVisualStyles();try{
   string pref=Path.Combine(AppData,@"NumDeckStudio\language.txt");if(File.Exists(pref))lang=File.ReadAllText(pref).Trim();
-  using(var form=new Form{Text="NumDeck Studio",Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location),ClientSize=new Size(490,218),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=Color.FromArgb(35,39,45),ForeColor=Color.White,Font=new Font("Segoe UI",10)}){
-   var title=new Label{Text=T("Установка NumDeck Studio","Встановлення NumDeck Studio","Install NumDeck Studio"),Font=new Font("Segoe UI",17),Bounds=new Rectangle(22,16,452,40)};
-   var info=new Label{Text=T("Для текущего пользователя. Профили и назначения сохранятся. Ярлык появится в меню «Пуск».","Для поточного користувача. Профілі й призначення збережуться. Ярлик з’явиться в меню «Пуск».","Installs for the current user and adds a Start menu shortcut. Existing profiles and assignments are kept."),Bounds=new Rectangle(24,62,445,56)};
-   var pair=new CheckBox{Checked=true,Text=T("Настроить NumPad, если он ещё не привязан","Налаштувати NumPad, якщо його ще не прив’язано","Set up the NumPad if it is not paired yet"),Bounds=new Rectangle(24,116,445,35)};
-   var install=new Button{Text=T("Установить","Встановити","Install"),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(47,70,100),Bounds=new Rectangle(323,166,143,32)};form.AcceptButton=install;
-   install.Click+=(s,e)=>{try{if(EditorRunning()){MessageBox.Show(form,T("Сначала выйди из NumDeck через значок в трее → Выход. Затем нажми «Установить».","Спочатку вийди з NumDeck через значок у треї → Вийти. Потім натисни «Встановити».","Exit NumDeck from its tray menu first, then click Install."),form.Text);return;}install.Enabled=false;string exe=InstallFiles(Path.Combine(AppData,@"Programs\NumDeck Studio"));Shortcut(exe);NumDeck.LogonStart.Retarget(NumDeck.LogonStart.RunKey,exe);Process.Start(new ProcessStartInfo(exe,pair.Checked?"--finish-setup":""){WorkingDirectory=Path.GetDirectoryName(exe)});form.Close();}catch(Exception ex){install.Enabled=true;MessageBox.Show(form,ex.Message,form.Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}};
-   form.Controls.AddRange(new Control[]{title,info,pair,install});Application.Run(form);
-  }
+  using(var form=BuildForm())Application.Run(form);
  }catch(Exception ex){MessageBox.Show(ex.Message,"NumDeck Studio");Environment.ExitCode=1;}}
 }

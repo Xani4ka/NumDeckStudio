@@ -24,9 +24,12 @@ namespace NumDeck {
     public string Title {get;set;}
     public string Icon {get;set;}
     public string Image {get;set;}
+    public string HoldScenario {get;set;}
+    public int HoldMs {get;set;}
+    public double IconScale {get;set;}
     public List<Step> Steps {get;set;}
     public Slot() { Title=""; Steps=new List<Step>(); }
-    public Slot Copy() {return new Slot {Title=Title,Icon=Icon,Image=Image,Steps=Steps.Select(x=>x.Copy()).ToList()};}
+    public Slot Copy() {return new Slot {Title=Title,HoldScenario=HoldScenario,HoldMs=HoldMs,IconScale=IconScale,Icon=Icon,Image=Image,Steps=Steps.Select(x=>x.Copy()).ToList()};}
   }
   public sealed class SavedScenario {
     public string Id {get;set;}
@@ -54,6 +57,7 @@ namespace NumDeck {
     public DockPreference(string side,double width,double height) {Side=side;Width=width;Height=height;}
   }
   public sealed class StudioState {
+    public DockPreference JournalDock {get;set;}
     public DockPreference ActionsDock {get;set;}
     public DockPreference InspectorDock {get;set;}
     public List<SavedScenario> Scenarios {get;set;}
@@ -64,11 +68,11 @@ namespace NumDeck {
     public int Layout {get;set;}
     public int Active {get;set;}
     public List<Profile> Profiles {get;set;}
-    public StudioState() { Profiles=new List<Profile>(); Scenarios=new List<SavedScenario>(); ActionsDock=new DockPreference("Right",272,248); InspectorDock=new DockPreference("Bottom",332,224); }
+    public StudioState() { Profiles=new List<Profile>(); Scenarios=new List<SavedScenario>(); JournalDock=new DockPreference("Bottom",245,146); ActionsDock=new DockPreference("Right",272,248); InspectorDock=new DockPreference("Bottom",332,224); }
     internal StudioState Copy() {
       return new StudioState {
         ExclusivePad=ExclusivePad,PadPath=PadPath,PadKeys=PadKeys==null?null:new Dictionary<string,string>(PadKeys),Layout=Layout,Active=Active,ActiveScenario=ActiveScenario,
-        ActionsDock=ActionsDock.Copy(),
+        JournalDock=JournalDock.Copy(),ActionsDock=ActionsDock.Copy(),
         InspectorDock=InspectorDock.Copy(),
         Profiles=Profiles.Select(p=>new Profile(p.Name,p.Icon,p.Color) {
           HistoryId=p.HistoryId,OpenOnStartup=p.OpenOnStartup,Image=p.Image,Slots=p.Slots.ToDictionary(pair=>pair.Key,pair=>pair.Value.Copy(),p.Slots.Comparer)
@@ -226,6 +230,9 @@ namespace NumDeck {
       new ActionDef("createtext",Loc.T("Буфер и файлы"),Loc.T("Создать текстовый файл"),"clipboard",Blue,true,Loc.T("Путь к новому .txt")),
       new ActionDef("delay",Loc.T("Сценарии"),Loc.T("Задержка"),"clock",Teal,true,Loc.T("Миллисекунды (0-30 000)"),"500"),
       new ActionDef("profile",Loc.T("Сценарии"),Loc.T("Сменить профиль"),"layers",Teal,true,Loc.T("Имя профиля"),Loc.T("Работа")),
+    };
+    // Resolve old assignments without advertising simulation-only presets.
+    static readonly ActionDef[] legacyStream={
       new ActionDef("scene",Loc.T("Стрим"),Loc.T("Сцена OBS"),"cast",Violet,false,Loc.T("Имя сцены"),Loc.T("Игровая сцена")),
       new ActionDef("record",Loc.T("Стрим"),Loc.T("Запись OBS"),"record",Violet,false,Loc.T("Действие"),Loc.T("Начать запись")),
       new ActionDef("obsmic",Loc.T("Стрим"),Loc.T("Микрофон OBS"),"mic",Violet,false,Loc.T("Имя источника"),Loc.T("Микрофон")),
@@ -246,23 +253,19 @@ namespace NumDeck {
       {"pagezoomin","Ctrl + Equals"},{"pagezoomout","Ctrl + Minus"},{"pagezoomreset","Ctrl + 0"}};
     public static bool SendsKeys(string id) {return id!=null&&(id=="hotkey"||id=="press"||id=="type"||PresetKeys.ContainsKey(id));}
     public static readonly ActionDef ScenarioReference=new ActionDef("scenario-ref",Loc.T("Сценарии"),Loc.T("Запустить сценарий"),"layers",Teal,true);
-    public static ActionDef Find(string id) {return id==ScenarioReference.Id?ScenarioReference:Actions.FirstOrDefault(a=>a.Id==id);}
+    public static ActionDef Find(string id) {return id==ScenarioReference.Id?ScenarioReference:Actions.FirstOrDefault(a=>a.Id==id)??legacyStream.FirstOrDefault(a=>a.Id==id);}
     public static readonly Recipe[] Recipes={
-      new Recipe(Loc.T("Начало стрима"),Loc.T("СТРИМ"),Loc.T("Открыть OBS, подождать и выбрать сцену."),"cast",Violet,new Step("app",""),new Step("delay","1500"),new Step("scene",Loc.T("Скоро начнём"))),
-      new Recipe(Loc.T("Ушёл на паузу"),Loc.T("СТРИМ"),Loc.T("Сменить сцену и переключить микрофон OBS."),"mic",Violet,new Step("scene",Loc.T("Пауза")),new Step("obsmic",Loc.T("Микрофон"))),
-      new Recipe(Loc.T("Записать геймплей"),Loc.T("ИГРЫ"),Loc.T("Переключиться на игровую сцену и начать запись OBS."),"game",Teal,new Step("scene",Loc.T("Игровая сцена")),new Step("record",Loc.T("Начать запись"))),
       new Recipe(Loc.T("Тихий режим"),Loc.T("МЕДИА"),Loc.T("Пауза и переключатель системного звука. Если звука не было, он включится."),"sound",Pink,new Step("play",""),new Step("mute","")),
       new Recipe(Loc.T("Рабочий старт"),Loc.T("РАБОТА"),Loc.T("Перейти в профиль «Работа» и открыть сайт. Адрес можно заменить."),"brief",Blue,new Step("profile",Loc.T("Работа")),new Step("web","https://example.com/")),
       new Recipe(Loc.T("Быстрый ответ"),Loc.T("РАБОТА"),Loc.T("Скопировать заготовку, чтобы вставить её вручную."),"clipboard",Blue,new Step("clip",Loc.T("Привет! Сейчас посмотрю и отвечу."))),
       new Recipe(Loc.T("Два шага тише"),Loc.T("МЕДИА"),Loc.T("Два нажатия «Тише» с короткой паузой между ними."),"decrease",Pink,new Step("voldown",""),new Step("delay","350"),new Step("voldown","")),
       new Recipe(Loc.T("Снимок экрана"),Loc.T("УТИЛИТЫ"),Loc.T("Отправляет Win + Shift + S в выбранное окно."),"keyboard",Amber,new Step("hotkey","Win + Shift + S")),
-      new Recipe(Loc.T("Буфер → вставка"),Loc.T("РАБОТА"),Loc.T("Готовит текст в буфере и вставляет в выбранное окно."),"clipboard",Blue,new Step("clip",Loc.T("Привет!")),new Step("paste","")),
+      new Recipe(Loc.T("Вставить заготовку"),Loc.T("РАБОТА"),Loc.T("Готовит текст в буфере и вставляет в выбранное окно."),"clipboard",Blue,new Step("clip",Loc.T("Привет!")),new Step("paste","")),
       new Recipe(Loc.T("Открыть микшер"),Loc.T("УТИЛИТЫ"),Loc.T("Сразу открывает микшер громкости Windows."),"tune",Blue,new Step("settings","Микшер громкости")),
-      new Recipe(Loc.T("Дата → вставка"),Loc.T("УТИЛИТЫ"),Loc.T("Записывает дату и время в буфер и вставляет их в выбранное окно."),"clock",Amber,new Step("clipdate","yyyy-MM-dd HH:mm"),new Step("paste","")),
+      new Recipe(Loc.T("Вставить дату и время"),Loc.T("УТИЛИТЫ"),Loc.T("Записывает дату и время в буфер и вставляет их в выбранное окно."),"clock",Amber,new Step("clipdate","yyyy-MM-dd HH:mm"),new Step("paste","")),
       new Recipe(Loc.T("Убрать пробелы по краям"),Loc.T("УТИЛИТЫ"),Loc.T("Копирует выделенное и убирает наружные пробелы. Результат остаётся в буфере."),"clipboard",Blue,new Step("copy",""),new Step("delay","200"),new Step("cliptrim","")),
-      new Recipe(Loc.T("Вывод PowerShell → буфер"),Loc.T("КОД"),Loc.T("Запрашивает текущее время. Результат идёт в журнал и буфер."),"keyboard",Teal,new Step("powershell","Get-Date -Format 'yyyy-MM-dd HH:mm:ss'") {CopyOutput=true}),
+      new Recipe(Loc.T("Скопировать вывод PowerShell"),Loc.T("КОД"),Loc.T("Запрашивает текущее время. Результат идёт в журнал и буфер."),"keyboard",Teal,new Step("powershell","Get-Date -Format 'yyyy-MM-dd HH:mm:ss'") {CopyOutput=true}),
       new Recipe(Loc.T("Блокнот"),Loc.T("УТИЛИТЫ"),Loc.T("Запускает Блокнот Windows без поиска .exe."),"launch",Blue,new Step("builtin","Блокнот")),
-      new Recipe(Loc.T("Вернуться в игру"),Loc.T("ИГРЫ"),Loc.T("Перейти в профиль «Игры» и добавить шаг для микрофона Discord."),"game",Teal,new Step("profile",Loc.T("Игры")),new Step("discord",Loc.T("Переключить микрофон")))
     };
     internal static bool IsShortcut(string path){return path!=null&&(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)||path.EndsWith(".url",StringComparison.OrdinalIgnoreCase));}
     static bool Absolute(string value) {

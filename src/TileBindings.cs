@@ -8,8 +8,9 @@ using System.Windows.Input;
 namespace NumDeck {
  internal sealed partial class Studio {
   const string TileDrag="NumDeck.Binding";
+  uint tileCopySequence;
   Slot carriedSlot;
-  bool HasTile(string id) {Slot slot;return Profile.Slots.TryGetValue(id,out slot)&&slot!=null&&(slot.Steps.Count>0||!String.IsNullOrWhiteSpace(slot.Title)||!String.IsNullOrWhiteSpace(slot.Icon)||!String.IsNullOrWhiteSpace(slot.Image));}
+  bool HasTile(string id) {Slot slot;return Profile.Slots.TryGetValue(id,out slot)&&slot!=null&&(slot.HoldScenario!=null||slot.Steps.Count>0||!String.IsNullOrWhiteSpace(slot.Title)||!String.IsNullOrWhiteSpace(slot.Icon)||!String.IsNullOrWhiteSpace(slot.Image));}
   void ApplyTileEdit(string id,string message) {selected=id;Changed();PaintKeys();DrawInspector();status.Text=message;}
   bool MoveTile(string from,string to,bool copy) {
    if(running||mode!=WorkspaceMode.Keys||from==to||!HasTile(from))return false;
@@ -23,7 +24,7 @@ namespace NumDeck {
   void CopyTile(string id,bool cut) {
    if(running||!HasTile(id))return;
    if(cut)RecordEdit(Loc.T("Вырезать назначение"));
-   carriedSlot=Profile.Slots[id].Copy();if(cut){Profile.Slots.Remove(id);ApplyTileEdit(id,Loc.T("Назначение вырезано · выбери другую клавишу"));}else status.Text=Loc.T("Назначение скопировано");
+   tileCopySequence=GetClipboardSequenceNumber();carriedSlot=Profile.Slots[id].Copy();if(cut){Profile.Slots.Remove(id);ApplyTileEdit(id,Loc.T("Назначение вырезано · выбери другую клавишу"));}else status.Text=Loc.T("Назначение скопировано");
   }
   void PasteTile(string id) {
    if(running||carriedSlot==null)return;
@@ -52,6 +53,7 @@ namespace NumDeck {
     choices.Add(new Choice(Loc.T("Симуляция"),"list",false,Simulate));
    }
    choices.Add(new Choice(Loc.T("Добавить сценарий…"),"layers",false,()=>BrowseScenarios(true)));
+   choices.Add(new Choice(Loc.T("Удержание клавиши…"),"clock",TileSlot!=null&&TileSlot.HoldScenario!=null,()=>EditHold(id)));
    if(HasTile(id)) {
     choices.Add(new Choice(Loc.T("Копировать  ·  Ctrl+C"),"clipboard",false,()=>CopyTile(id,false)));
     choices.Add(new Choice(Loc.T("Вырезать  ·  Ctrl+X"),null,false,()=>CopyTile(id,true)));
@@ -88,7 +90,11 @@ namespace NumDeck {
     else if(e.Key==Key.Delete&&Keyboard.Modifiers==ModifierKeys.None)DeleteTile(k.Id);
     else if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C)CopyTile(k.Id,false);
     else if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.X)CopyTile(k.Id,true);
-    else if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.V)PasteTile(k.Id);
+    else if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.V){
+     if(!running){try{var art=carriedSlot!=null&&tileCopySequence==GetClipboardSequenceNumber()?null:ClipboardArt();
+      if(art!=null){Select(k.Id,true);EditKeyArt(art);}else PasteTile(k.Id);
+     }catch(Exception ex){status.Text=ex.Message;}}
+    }
     else return;
     e.Handled=true;
    };

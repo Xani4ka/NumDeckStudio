@@ -11,6 +11,7 @@ namespace NumDeck {
   internal int Stage {get;private set;} // main keyboard, external keypad, complete
   internal bool Distinct {get;private set;}
   internal IntPtr External {get;private set;}
+  internal bool Compact;
   IntPtr first,pressed;
   ushort pressedScan;
   internal void Reset(){Stage=0;Distinct=false;External=first=pressed=IntPtr.Zero;}
@@ -19,7 +20,8 @@ namespace NumDeck {
    if(Stage==2||device==IntPtr.Zero||(flags&6)!=0)return false;
    bool padFive=Stage==1&&scan==0x4c&&(vk==0x65||vk==0x0c);
    bool topFive=Stage==0&&scan==0x06&&vk==0x35;
-   if(!padFive&&!topFive)return false;
+   if(Compact){if(!(Stage==0&&scan==0x1e&&vk!=0xff||Stage==1&&scan==0x4e&&vk==0x6b))return false;}
+   else if(!padFive&&!topFive)return false;
    if((flags&1)==0){pressed=device;pressedScan=scan;return false;}
    if(pressed!=device||pressedScan!=scan)return false;
    pressed=IntPtr.Zero;
@@ -57,6 +59,8 @@ namespace NumDeck {
    test.Sample(a,6,0,53);test.LostFocus();Check(!test.Sample(a,6,1,53),"release after focus loss is ignored");
    test.Sample(a,6,0,53);test.Sample(a,6,0,53);Check(test.Sample(a,6,1,53)&&test.Stage==1,"one press and release, not auto-repeat");
    test.Sample(b,76,0,12);Check(test.Sample(b,76,1,12)&&test.Distinct,"separate devices with different NumLock states");
+   test.Reset();test.Compact=true;test.Sample(a,0x1e,0,65);test.Sample(a,0x1e,1,65);test.Sample(a,0x4e,0,107);test.Sample(a,0x4e,1,107);Check(!test.Distinct,"compact method rejects same keyboard");
+   test.Reset();test.Sample(a,0x1e,0,65);test.Sample(a,0x1e,1,65);test.Sample(b,0x4e,0,107);Check(!test.Sample(a,0x4e,1,107)&&test.Sample(b,0x4e,1,107)&&test.External==b,"compact method accepts only matched external plus");test.Compact=false;
    test.Reset();for(int i=0;i<2;i++){test.Sample(a,76,0,12);test.Sample(a,76,1,12);}Check(test.Stage==0&&!test.Distinct,"keypad cannot identify the main keyboard");
   }
  }

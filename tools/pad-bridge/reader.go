@@ -19,6 +19,7 @@ var scan = map[uint16]string{69: "S45:2", 98: "S35:2", 55: "S37:0", 74: "S4A:0",
 
 type state struct {
 	held    [256]bool
+	started [256]int64
 	dropped bool
 }
 
@@ -106,9 +107,23 @@ func consume(f *os.File, send func(string)) error {
 		}
 		for i := 0; i < n; i += 24 {
 			x := b[i+16 : i+24]
-			out := s.event(binary.LittleEndian.Uint16(x), binary.LittleEndian.Uint16(x[2:]), int32(binary.LittleEndian.Uint32(x[4:])))
+			key := binary.LittleEndian.Uint16(x[2:])
+			kind := binary.LittleEndian.Uint16(x)
+			value := int32(binary.LittleEndian.Uint32(x[4:]))
+			stamp := int64(binary.LittleEndian.Uint64(b[i:]))*1000000 + int64(binary.LittleEndian.Uint64(b[i+8:]))
+			if kind == 1 && scan[key] != "" && value == 1 && !s.held[key] {
+				s.started[key] = stamp
+			}
+			out := s.event(kind, key, value)
 			if out != "" {
-				send(out)
+				ms := (stamp - s.started[key]) / 1000
+				if ms < 0 {
+					continue
+				}
+				if ms > 60000 {
+					ms = 60000
+				}
+				send(fmt.Sprintf("%s %d", out, ms))
 			}
 		}
 	}
@@ -125,6 +140,9 @@ func fixture() error {
 	for _, k := range []uint16{102, 15, 155, 140, 69, 98, 55, 14, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 96, 82, 57, 83} {
 		for _, v := range []uint32{1, 2, 0, 0} {
 			var ev [24]byte
+			if v == 0 {
+				binary.LittleEndian.PutUint64(ev[8:], 750000)
+			}
 			binary.LittleEndian.PutUint16(ev[16:], 1)
 			binary.LittleEndian.PutUint16(ev[18:], k)
 			binary.LittleEndian.PutUint32(ev[20:], v)

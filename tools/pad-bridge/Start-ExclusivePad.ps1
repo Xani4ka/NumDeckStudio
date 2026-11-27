@@ -33,7 +33,7 @@ try {
  while(!(EndRequested)){
   if(!$line.Wait(100)){if(!$ready -and $watch.Elapsed.TotalSeconds -gt 20){throw 'READER_TIMEOUT'};continue}
   $s=$line.Result;if($null -eq $s){throw 'READER_DISCONNECTED'}
-  if(!$ready -and $s -ceq 'READY 1'){$ready=$true}elseif(!$ready -or $s -cnotmatch '^RELEASE S[0-9A-F]{2}:[02]$'){throw 'BAD_FRAME'}
+  if(!$ready -and $s -ceq 'READY 1'){$ready=$true}elseif(!$ready -or $s -cnotmatch '^RELEASE S[0-9A-F]{2}:[02] [0-9]{1,5}$'){throw 'BAD_FRAME'}
   [Console]::Out.WriteLine($s);[Console]::Out.Flush();$line=$reader.StandardOutput.ReadLineAsync()
  }
 }catch{if(!(EndRequested)){ $reason=$_.Exception.Message;if($reason -cnotmatch '^[A-Z_]{2,30}$'){$reason='USB_SETUP_FAILED'};[Console]::Out.WriteLine('ERROR '+$reason) }}

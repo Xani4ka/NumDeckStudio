@@ -30,6 +30,7 @@ namespace NumDeck {
     button.Background=B(active?"#333E4C":"#2E2E2E");button.BorderBrush=B(active?"#547092":"#3D3D3D");
     AutomationProperties.SetName(button,Loc.T("Действия: ")+group);headings.Children.Add(button);
    }
+   if(!search)headings.Children.Insert(0,CustomActionsButton());
    var filtered=(search?items:items.Where(a=>a.Group==paletteGroup)).ToArray();
    foreach(var a in filtered) {
     var b=PaletteAction(a.Name,a.Icon,!a.Real,()=>AddStep(a));b.ToolTip=a.Name+(a.Real?Loc.T(" · добавить или перетащить"):Loc.T(" · только симуляция"));EnableActionDrag(b,a);grid.Children.Add(b);

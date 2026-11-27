@@ -20,6 +20,7 @@ namespace NumDeck {
    journalEnabled=enabled;if(!enabled)trace.Clear();
    Get<Border>("JournalDrawer").Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
    Get<TextBlock>("JournalEmpty").Visibility=trace.Count==0?Visibility.Visible:Visibility.Collapsed;
+   if(center!=null)LayoutDocks();
    var button=Get<Button>("JournalToggle");button.Background=B(enabled?"#364354":"#303030");button.BorderBrush=B(enabled?"#6482A0":Line);
    string label=Loc.T(enabled?"Выключить журнал":"Включить журнал");button.ToolTip=label;AutomationProperties.SetName(button,label);
   }

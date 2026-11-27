@@ -61,7 +61,7 @@ namespace NumDeck {
    }
   }
   string ScenarioLabel(Step step) {var item=FindScenario(step.Value);return item==null?Loc.T("Сценарий недоступен"):String.IsNullOrWhiteSpace(item.Content.Title)?Loc.T("Без названия"):item.Content.Title;}
-  int ScenarioUsers(SavedScenario item) {return state.Profiles.Sum(p=>p.Slots.Values.Count(k=>k.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==item.Id)));}
+  int ScenarioUsers(SavedScenario item) {return state.Profiles.Sum(p=>p.Slots.Values.Count(k=>k.HoldScenario==item.Id||k.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==item.Id)));}
   void ManageScenario(Button button) {
    var scenario=FindScenario(state.ActiveScenario);if(running||scenario==null)return;
    ShowChoices(button,new[]{
@@ -75,7 +75,7 @@ namespace NumDeck {
   void RemoveUnusedScenario(SavedScenario scenario) {
    if(ScenarioUsers(scenario)>0)return;
    RecordEdit(Loc.T("Удалить сценарий"));
-   bool cleared=carriedSlot!=null&&carriedSlot.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==scenario.Id);
+   bool cleared=carriedSlot!=null&&(carriedSlot.HoldScenario==scenario.Id||carriedSlot.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==scenario.Id));
    if(cleared)carriedSlot=null;
    state.Scenarios.Remove(scenario);if(state.ActiveScenario==scenario.Id)state.ActiveScenario=null;
    Changed();DrawCanvas();DrawInspector();
@@ -93,7 +93,7 @@ namespace NumDeck {
    int page=0;const int pageSize=12;var info=Text("",11,Dim);var footer=new DockPanel {Margin=new Thickness(0,10,0,0)};body.Children.Add(footer);
    Action render=null;
    var controls=new StackPanel {Orientation=Orientation.Horizontal};DockPanel.SetDock(controls,Dock.Right);footer.Children.Add(controls);footer.Children.Add(info);
-   var previous=Btn("←",()=>{page--;render();});var next=Btn("→",()=>{page++;render();});AutomationProperties.SetName(previous,Loc.T("Предыдущая страница"));AutomationProperties.SetName(next,Loc.T("Следующая страница"));AutomationProperties.SetAutomationId(next,"ScenarioNextPage");previous.Height=27;next.Height=27;next.Margin=new Thickness(4,0,0,0);controls.Children.Add(previous);controls.Children.Add(next);
+   var previous=Btn(Loc.T("Назад"),()=>{page--;render();});var next=Btn(Loc.T("Далее"),()=>{page++;render();});AutomationProperties.SetName(previous,Loc.T("Предыдущая страница"));AutomationProperties.SetName(next,Loc.T("Следующая страница"));AutomationProperties.SetAutomationId(next,"ScenarioNextPage");previous.Height=27;next.Height=27;next.Margin=new Thickness(4,0,0,0);controls.Children.Add(previous);controls.Children.Add(next);
    var templates=Btn(Loc.T("Шаблоны сценариев…"),()=>{dialog.Close();ShowRecipes(attach);});templates.HorizontalAlignment=HorizontalAlignment.Left;templates.Margin=new Thickness(0,10,0,0);body.Children.Add(templates);
    render=()=>{
     prompt.Visibility=query.Text.Length==0?Visibility.Visible:Visibility.Collapsed;var term=query.Text.Trim();var items=state.Scenarios.AsEnumerable().Reverse().Where(s=>(s.Content.Title??"").IndexOf(term,StringComparison.CurrentCultureIgnoreCase)>=0).ToArray();int pages=Math.Max(1,(items.Length+pageSize-1)/pageSize);page=Math.Max(0,Math.Min(page,pages-1));

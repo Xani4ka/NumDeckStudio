@@ -31,6 +31,26 @@
    </ControlTemplate></Setter.Value></Setter>
    <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="9"/></Trigger></Style.Triggers>
   </Style>
+  <!-- A narrow visible thumb inside a wider, transparent drag target. -->
+  <Style x:Key="ArtScrollBar" TargetType="ScrollBar">
+   <Setter Property="Width" Value="16"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Grid Background="Transparent" Margin="0,3">
+     <Border Width="2" Background="#383838" CornerRadius="1"/>
+     <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+      <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource ScrollPage}"/></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+       <Grid Background="Transparent"><Border x:Name="Grip" Width="5" Margin="0,1" CornerRadius="4" Background="#777B82"/></Grid>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Width" Value="7"/><Setter TargetName="Grip" Property="Background" Value="#ADB2BB"/></Trigger>
+        <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Width" Value="8"/><Setter TargetName="Grip" Property="Background" Value="#4C9AFF"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ScrollPage}"/></Track.IncreaseRepeatButton>
+     </Track>
+    </Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="GraphScroll" TargetType="ScrollViewer">
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollViewer">
     <Grid Background="{TemplateBinding Background}">
@@ -158,12 +178,10 @@
   </Border>
  
   </Grid>
-  <Border x:Name="JournalDrawer" Grid.Row="1" Visibility="Collapsed" Height="146" Background="#22252A" BorderBrush="#424B58" BorderThickness="0,1,0,0" Padding="14,7">
-   <DockPanel><Grid DockPanel.Dock="Top" Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBlock Text="Журнал" Foreground="#C5D6EA" FontWeight="SemiBold" VerticalAlignment="Center"/>
-    <Button Grid.Column="1" x:Name="JournalOff" Content="Выключить журнал" Height="23" Padding="8,0"/>
-   </Grid><Grid><TextBlock x:Name="JournalEmpty" Text="Журнал включён. Запусти действие или симуляцию." Foreground="#AAB4C1" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-    <ScrollViewer x:Name="JournalScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsControl x:Name="JournalEntries"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" Foreground="#D7DEE7" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+  <Border x:Name="JournalDrawer" Grid.Row="1" Visibility="Collapsed" Background="#2B2B2B" Padding="10,5">
+   <DockPanel><Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" x:Name="JournalOff" Content="Выключить журнал" Height="23" Padding="8,0"/>
+   <Grid><TextBlock x:Name="JournalEmpty" Text="Журнал включён. Запусти действие или симуляцию." Foreground="#B0B0B0" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+    <ScrollViewer x:Name="JournalScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsControl x:Name="JournalEntries"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" Foreground="#EEEEEE" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
    </Grid></DockPanel>
   </Border>
   <Border x:Name="LogonOffer" Grid.Row="2" Visibility="Collapsed" Background="#2B2B2B" BorderBrush="#444444" BorderThickness="0,1,0,0" Padding="12,6">
@@ -178,10 +196,8 @@
     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
      <Button x:Name="JournalToggle" Content="Журнал" Height="20" Padding="7,0" Margin="0,0,6,0" FontSize="11"/>
      <Button x:Name="AppSettings" Style="{StaticResource Control}" Content="Настройки" Height="20" Padding="7,0" Margin="0,0,6,0" FontSize="11"/>
-     <Button x:Name="ChooseLanguage" Style="{StaticResource Control}" Content="Язык" ToolTip="Українська · English · Русский" AutomationProperties.Name="Язык" Height="20" Padding="7,0" Margin="0,0,6,0" FontSize="11"/>
-     <Button x:Name="TestNumPad" Style="{StaticResource Control}" Content="Настроить NumPad" Height="20" Padding="7,0" FontSize="11"/>
-     <Button x:Name="UndoEdit" Style="{StaticResource Control}" Content="Отменить правку" Height="20" Padding="7,0" Margin="8,0,4,0" FontSize="11" AutomationProperties.Name="Отменить правку"/>
-     <Button x:Name="RedoEdit" Style="{StaticResource Control}" Content="Повторить правку" Height="20" Padding="7,0" FontSize="11" AutomationProperties.Name="Повторить правку"/>
+     <Button x:Name="UndoEdit" Style="{StaticResource Control}" Content="↶" Width="27" Height="20" Padding="7,0" Margin="8,0,4,0" FontSize="11" AutomationProperties.Name="Отменить правку"/>
+     <Button x:Name="RedoEdit" Style="{StaticResource Control}" Content="↷" Width="27" Height="20" Padding="7,0" FontSize="11" AutomationProperties.Name="Повторить правку"/>
     </StackPanel>
     <TextBlock Grid.Column="2" x:Name="CatalogCount" Visibility="Collapsed"/>
    </Grid>

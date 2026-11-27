@@ -28,6 +28,7 @@ namespace NumDeck {
   void InitializeWorkspace() {
    var original=(FrameworkElement)window.Content;var modes=Get<StackPanel>("Modes");Detach(modes);window.Content=null;
    shell=WindowFrame.Wrap(window,original,false,modes);window.Content=shell;WindowFrame.SetIcon(window);
+   if(state.JournalDock==null)state.JournalDock=new DockPreference("Bottom",245,146);
    if(state.ActionsDock==null)state.ActionsDock=new DockPreference("Right",272,248);
    if(state.InspectorDock==null)state.InspectorDock=new DockPreference("Bottom",332,224);
    center=new Grid {ClipToBounds=true,Background=B("#2B2B2B")};
@@ -60,18 +61,20 @@ namespace NumDeck {
    button.Background=B(active?"#343B46":"Transparent");button.BorderBrush=B(active?"#48586B":"Transparent");
    AutomationProperties.SetName(button,label+(active?Loc.T(", выбрано"):""));tabs.Children.Add(button);
   }
-  DockPreference Pref(string id) {return id=="actions"?state.ActionsDock:state.InspectorDock;}
+  DockPreference Pref(string id) {return id=="journal"?state.JournalDock:id=="actions"?state.ActionsDock:state.InspectorDock;}
   Dock GetDock(string id) {
    string side=Pref(id).Side;
    if(side=="Left")return Dock.Left;if(side=="Right")return Dock.Right;if(side=="Top")return Dock.Top;if(side=="Bottom")return Dock.Bottom;
    return id=="actions"?Dock.Right:Dock.Bottom;
   }
   static bool HorizontalSize(Dock d) {return d==Dock.Left||d==Dock.Right;}
-  void SetDock(string id,Dock side) {if(id!="actions"&&id!="inspector")return;Pref(id).Side=side.ToString();Changed();LayoutDocks();}
+  void SetDock(string id,Dock side) {if(id!="actions"&&id!="inspector"&&id!="journal")return;Pref(id).Side=side.ToString();Changed();LayoutDocks();}
   void LayoutDocks() {
    var parent=Get<DockPanel>("DockLayout");
    var actions=Get<Border>("ActionsPane");var inspector=Get<Border>("InspectorPane");Detach(actions);Detach(inspector);
+   var journal=Get<Border>("JournalDrawer");Detach(journal);
    parent.Children.Clear();dockBands.Clear();
+   if(journalEnabled){var side=GetDock("journal");var band=MakeDockBand("journal",side,journal);dockBands.Add("journal",new DockBand(band,side));DockPanel.SetDock(band,side);parent.Children.Add(band);}
    if(mode!=WorkspaceMode.Profiles) {
     foreach(string id in new[]{"actions","inspector"}) {
      var side=GetDock(id);var content=id=="actions"?actions:inspector;
@@ -91,7 +94,7 @@ namespace NumDeck {
    var template=new ControlTemplate(typeof(Thumb)) {VisualTree=gripBorder};
    var hover=new Trigger {Property=UIElement.IsMouseOverProperty,Value=true};hover.Setters.Add(new Setter(Border.BackgroundProperty,B("#4A74A3"),"Divider"));template.Triggers.Add(hover);
    grip.Template=template;
-   AutomationProperties.SetName(grip,Loc.T("Размер панели: ")+(id=="actions"?Loc.T("Действия"):Loc.T("Свойства")));
+   AutomationProperties.SetName(grip,Loc.T("Размер панели: ")+(id=="actions"?Loc.T("Действия"):id=="journal"?Loc.T("Журнал"):Loc.T("Свойства")));
    var panel=new Grid {ClipToBounds=true};var body=new DockPanel {LastChildFill=true};
    var title=DockTitle(id);DockPanel.SetDock(title,Dock.Top);body.Children.Add(title);body.Children.Add(content);
    if(wide) {
@@ -119,7 +122,7 @@ namespace NumDeck {
    var host=Get<Grid>("DockSurface");double width=host.ActualWidth>0?host.ActualWidth:880,height=host.ActualHeight>0?host.ActualHeight:680;
    foreach(bool verticalStrips in new[]{true,false}) {
     var entries=dockBands.Where(pair=>HorizontalSize(pair.Value.Side)==verticalStrips).ToArray();if(entries.Length==0)continue;
-    double min=verticalStrips?214:140;
+    double min=Math.Min(verticalStrips?214:140,Math.Max(32,((verticalStrips?width:height)-(verticalStrips?300:190))/entries.Length));
     double available=Math.Max(min*entries.Length,(verticalStrips?width:height)-(verticalStrips?300:190));
     var requested=entries.Select(e=>{
      double cap=verticalStrips?640:height<610?Math.Max(140,height*.33):520;
@@ -139,12 +142,12 @@ namespace NumDeck {
    var handle=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Center};
    var dots=new UniformGrid {Rows=3,Columns=2,Width=7,Height=12,Margin=new Thickness(0,0,8,0)};
    for(int i=0;i<6;i++)dots.Children.Add(new System.Windows.Shapes.Ellipse {Width=2,Height=2,Fill=B("#888888")});
-   handle.Children.Add(dots);handle.Children.Add(Text(id=="actions"?Loc.T("Действия"):Loc.T("Свойства"),11,"#C9C9C9",true));title.Children.Add(handle);title.Cursor=Cursors.SizeAll;
+   handle.Children.Add(dots);handle.Children.Add(Text(id=="actions"?Loc.T("Действия"):id=="journal"?Loc.T("Журнал"):Loc.T("Свойства"),11,"#C9C9C9",true));title.Children.Add(handle);title.Cursor=Cursors.SizeAll;
    title.ToolTip=Loc.T("Перетащи заголовок на одну из четырёх зон закрепления.");
    var menu=Btn(Text("⋯",15),null);menu.Style=(Style)window.FindResource("ActionRow");menu.Cursor=Cursors.Arrow;menu.ToolTip=Loc.T("Расположение панели");AutomationProperties.SetName(menu,Loc.T("Расположение панели"));Grid.SetColumn(menu,1);title.Children.Add(menu);
    menu.Click+=(s,e)=>{
     var choices=new List<Choice>();for(int i=0;i<DockSides.Length;i++){Dock side=(Dock)Enum.Parse(typeof(Dock),DockSides[i]);choices.Add(new Choice(DockNames[i],null,GetDock(id)==side,()=>SetDock(id,side)));}
-    choices.Add(new Choice(Loc.T("Сбросить рабочее место"),"tune",false,()=>{state.ActionsDock=new DockPreference("Right",272,248);state.InspectorDock=new DockPreference("Bottom",332,224);Changed();LayoutDocks();}));
+    choices.Add(new Choice(Loc.T("Сбросить рабочее место"),"tune",false,()=>{state.JournalDock=new DockPreference("Bottom",245,146);state.ActionsDock=new DockPreference("Right",272,248);state.InspectorDock=new DockPreference("Bottom",332,224);Changed();LayoutDocks();}));
     ShowChoices(menu,choices,205);
    };
    Point start=new Point();bool pending=false;
@@ -169,7 +172,7 @@ namespace NumDeck {
     target.Child=Text(side==Dock.Left?Loc.T("Слева"):side==Dock.Right?Loc.T("Справа"):side==Dock.Top?Loc.T("Сверху"):Loc.T("Снизу"),13,Ink,true);((TextBlock)target.Child).HorizontalAlignment=HorizontalAlignment.Center;
     target.DragOver+=(s,e)=>{e.Effects=e.Data.GetDataPresent(DockData)?DragDropEffects.Move:DragDropEffects.None;target.Background=B("#395578");e.Handled=true;};
     target.DragLeave+=(s,e)=>target.Background=B("#2C3F56");
-    target.Drop+=(s,e)=>{var id=e.Data.GetDataPresent(DockData,false)?e.Data.GetData(DockData,false) as string:null;if(id=="actions"||id=="inspector"){SetDock(id,side);e.Effects=DragDropEffects.Move;}e.Handled=true;};
+    target.Drop+=(s,e)=>{var id=e.Data.GetDataPresent(DockData,false)?e.Data.GetData(DockData,false) as string:null;if(id=="actions"||id=="inspector"||id=="journal"){SetDock(id,side);e.Effects=DragDropEffects.Move;}e.Handled=true;};
     overlay.Children.Add(target);
    }
   }

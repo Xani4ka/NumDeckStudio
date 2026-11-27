@@ -17,9 +17,11 @@ namespace NumDeck {
     state.Scenarios[0].Content.Steps.Add(new Step("builtin","Блокнот"));
    } else if(display=="--render-profiles")SetMode(WorkspaceMode.Profiles);
    else if(display=="--render-docked") {SetDock("actions",Dock.Bottom);Pref("actions").Height=184;SetDock("inspector",Dock.Right);Pref("inspector").Width=350;SizeDocks();}
+   if(display.EndsWith("-journal")){SetJournalEnabled(true);Simulate();}
    if(display=="--render-dock-targets")Get<Grid>("DockOverlay").Visibility=Visibility.Visible;
    DrawCatalog();
   }
+  internal FrameworkElement ArtWindowPreview(bool editor){var dialog=editor?BuildArtEditor(null,"launch",null,new ArtFrame(1),true,v=>{}):BuildArtDialog(null,null,"launch",(a,b,c)=>{},null,null,1,v=>{},()=>null);return (FrameworkElement)dialog.Content;}
   internal FrameworkElement ScenarioLibraryPreview() {return (FrameworkElement)BuildScenarioLibrary(false).Content;}
   internal FrameworkElement ProfileDialogPreview() {return (FrameworkElement)BuildProfileDialog(false).Content;}
   internal void PutChoicePreview() {
@@ -37,10 +39,13 @@ namespace NumDeck {
     Check(DockPanel.GetDock(band.Root)==side&&Get<Border>("ActionsPane").Parent!=null,"dock reparent "+side);
     Check(center.ActualWidth>=300&&center.ActualHeight>=190,"minimum workspace preserved");
    }
+   SetJournalEnabled(true);
+   foreach(Dock side in new[]{Dock.Left,Dock.Top,Dock.Right,Dock.Bottom}){SetDock("journal",side);layout();Check(DockPanel.GetDock(dockBands["journal"].Root)==side,"journal reparent "+side);}
+   SetDock("actions",Dock.Right);Pref("journal").Height=182;SizeDocks();layout();Changed();FlushForTest();Check(Math.Abs(dockBands["journal"].Root.ActualHeight-182)<1&&Store.Load(settings).JournalDock.Height==182,"journal resize persists");SetJournalEnabled(false);SetDock("actions",Dock.Bottom);
    SetDock("inspector",Dock.Right);Pref("inspector").Width=325;SizeDocks();layout();Check(Math.Abs(dockBands["inspector"].Root.ActualWidth-325)<1,"dock resize");
    Check(Get<Grid>("HorizontalCatalog").Visibility==Visibility.Visible&&Get<System.Windows.Controls.Primitives.UniformGrid>("PaletteActions").Children.Count==Catalog.Actions.Count(a=>a.Group==Loc.T("Запуск")),"horizontal palette");
    Check(Grid.GetRow(Get<StackPanel>("InspectorTools"))==1,"narrow inspector toolbar");
-   var q=Get<TextBox>("ActionSearch");q.Text="Discord";Check(Get<System.Windows.Controls.Primitives.UniformGrid>("PaletteActions").Children.Count==1,"horizontal palette searches other groups");q.Clear();
+   var q=Get<TextBox>("ActionSearch");q.Text=Catalog.Find("hotkey").Name;Check(Get<System.Windows.Controls.Primitives.UniformGrid>("PaletteActions").Children.Count==1,"horizontal palette searches other groups");q.Clear();
    SetMode(WorkspaceMode.Profiles);layout();Check(profileCards.Children.Count==state.Profiles.Count&&dockBands.Count==0,"profile workspace");
    Check(profileCards.ActualHeight<=Math.Ceiling(state.Profiles.Count/2.0)*119+1,"profile grid packed at top");
    var choices=ChoiceSurface(ProfileChoices(),218);choices.Measure(new Size(218,400));Check(choices.DesiredSize.Width==218&&choices.DesiredSize.Height>90,"themed selector geometry");
@@ -88,9 +93,25 @@ namespace NumDeck {
    var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(marker));
    using(var stream=System.IO.File.Create(artPath))encoder.Save(stream);
    var draft=PrepareArt(artPath);var id=draft.Id;Check(!System.IO.File.Exists(System.IO.Path.Combine(ArtDirectory,id+".png")),"preview does not persist uncommitted artwork");CommitArt(draft);Check(SafeArtId(id)&&GetArt(id).PixelWidth==12&&GetArt(id).PixelHeight==120,"local image imports and decodes");
+   var data=new DataObject(DataFormats.Bitmap,marker);var pastedArt=ReadArtData(data);Check(pastedArt.Preview.PixelHeight==120,"decode clipboard bitmap without touching system clipboard");
+   ArtDraft applied=null;double chosenScale=1;
+   Window child=null;var editor=BuildArtDialog(null,null,"layers",(ic,img,d)=>applied=d,null,null,1,v=>chosenScale=v,()=>ReadArtData(data),w=>child=w);
+   var ui=(FrameworkElement)editor.Content;
+   var collection=FindByAutomationId<System.Windows.Controls.Primitives.UniformGrid>(ui,"ArtCollection");Check(collection.Rows==9&&collection.Columns==8&&collection.Children.Count==72&&FindByAutomationId<CheckBox>(ui,"SquareCrop")==null,"picker has nine complete icon rows; framing controls live in child editor");
+   var gallery=(ScrollViewer)collection.Parent;gallery.Measure(new Size(400,192));gallery.Arrange(new Rect(0,0,400,192));gallery.UpdateLayout();Check(gallery.ScrollableHeight>0,"icon gallery overflows without growing the dialog");Check(Math.Abs(gallery.ScrollableHeight+gallery.ViewportHeight-collection.ActualHeight)<1,"gallery scroll range covers every row");
+   FindByAutomationId<Button>(ui,"PasteArt").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Action<string,DependencyObject> click=(id2,node)=>FindByAutomationId<Button>(node,id2).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   click("EditArtFrame",ui);var inner=(FrameworkElement)child.Content;click("ArtSizePlus",inner);child.Close();click("EditArtFrame",ui);inner=(FrameworkElement)child.Content;
+   var crop=FindByAutomationId<CheckBox>(inner,"SquareCrop");Check(crop.IsEnabled&&applied==null,"paste only previews image");crop.IsChecked=true;
+   for(int z=0;z<4;z++)click("CropZoomPlus",inner);for(int z=0;z<5;z++)click("ArtSizePlus",inner);click("AcceptFrame",inner);Check(applied==null,"editor only updates preview");
+   FindByAutomationId<Button>(ui,"ApplyArt").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Check(applied!=null&&applied.Preview.PixelWidth==6&&applied.Preview.PixelHeight==6&&chosenScale==1.5,"editor applies square crop and tile size together");
+   var rect=SquareCrop(pastedArt.Preview,2,1,1);Check(rect==new Int32Rect(6,114,6,6),"pan and zoom square to bottom right");
+   var cropped=EncodeArt(new System.Windows.Media.Imaging.CroppedBitmap(marker,rect));Check(cropped.Preview.PixelWidth==6&&cropped.Preview.PixelHeight==6&&cropped.Id!=id,"square crop encoded independently");
+   Profile.Slots["8"].IconScale=1.6;var resized=TileContent(Catalog.Keys(state.Layout).First(k=>k.Id=="8"),Profile.Slots["8"],80,68);Check(((FrameworkElement)resized.Children[1]).Width>30&&Profile.Slots["8"].Copy().IconScale==1.6,"enlarged icon rendered and copied");
    Profile.Image=id;Profile.Icon="game";Profile.Slots["8"].Image=id;Changed();FlushForTest();
    saved=Store.Load(settings);var profile=saved.Profiles[state.Active];
-   Check(profile.Image==id&&profile.Icon=="game"&&profile.Slots["8"].Image==id&&profile.Slots["8"].Icon=="game","images and icons survive reload on profiles and tiles");
+   Check(profile.Slots["8"].IconScale==1.6&&profile.Image==id&&profile.Icon=="game"&&profile.Slots["8"].Image==id&&profile.Slots["8"].Icon=="game","images and icons survive reload on profiles and tiles");
    artCache.Clear();Check(GetArt(profile.Image)!=null&&GetArt(profile.Slots["8"].Image)!=null,"saved art reopens from disk");
    Check(ScenarioUsers(scenario)>0,"referenced scenario is protected");RemoveUnusedScenario(scenario);
    Check(FindScenario(scenario.Id)!=null&&carriedSlot!=null,"deletion rejects referenced scenario");

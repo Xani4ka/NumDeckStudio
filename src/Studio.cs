@@ -77,11 +77,9 @@ namespace NumDeck {
    Get<Button>("Scenarios").Content=Icon("list",Glyph,18);
    Get<Button>("RenameProfile").Content=Icon("tune",Glyph,16);
    Get<Button>("Simulate").Content=IconLabel("play",Ink,Loc.T("Симуляция"));
-   Get<Button>("TestNumPad").Click+=(s,e)=>OpenPadWizard();
    Get<Button>("AppSettings").Click+=(s,e)=>OpenLogonSettings();
    Get<Button>("EnableLogon").Click+=(s,e)=>ApplyLogonChoice(true);
    Get<Button>("DeclineLogon").Click+=(s,e)=>ApplyLogonChoice(null);
-   Get<Button>("ChooseLanguage").Click+=(s,e)=>ChooseLanguage();
    InitializeJournal();InitializeWorkspace();InitializeHistory();DrawAll();DrawCatalog();
   }
   public Window Window {get {return window;}}
@@ -156,6 +154,7 @@ namespace NumDeck {
   }
   string SlotLabel(Slot slot) {
    if(slot==null)return "";
+   if(slot.Steps.Count==0&&slot.HoldScenario!=null&&String.IsNullOrWhiteSpace(slot.Title))return Loc.T("Удержание")+": "+ScenarioLabel(new Step(ScenarioRef,slot.HoldScenario));
    if(slot.Steps.Count==0)return !String.IsNullOrEmpty(slot.Title)?slot.Title:slot.Icon!=null||slot.Image!=null?Loc.T("Значок"):"";
    if(!String.IsNullOrWhiteSpace(slot.Title))return slot.Title;
    var def=Catalog.Find(slot.Steps[0].Id);
@@ -173,9 +172,11 @@ namespace NumDeck {
     if(showTitle)tile.RowDefinitions.Add(new RowDefinition {Height=new GridLength(13)});
     var def=slot.Steps.Count>0?Catalog.Find(slot.Steps[0].Id):null;
     double size=Math.Min(30,Math.Max(8,height-12-12-(showTitle?13:0)));
+    double scale=ArtScale(slot.IconScale);bool large=scale>1;
+    if(large)size=Math.Min(Math.Min(width-14,height-12),size*scale);else size*=scale;
     var icon=ArtGlyph(slot.Icon,slot.Image,def==null||slot.Steps.Count>1?"layers":def.Icon,Ink,size);
-    Grid.SetRow(icon,1);tile.Children.Add(icon);
-    if(showTitle){var text=Text(label,11,Ink);text.HorizontalAlignment=HorizontalAlignment.Center;text.MaxWidth=Math.Max(12,width-14);Grid.SetRow(text,2);tile.Children.Add(text);}
+    Grid.SetRow(icon,large?0:1);if(large){Grid.SetRowSpan(icon,showTitle?3:2);System.Windows.Controls.Panel.SetZIndex(legend,1);legend.Background=B("#212121");}tile.Children.Add(icon);
+    if(showTitle){var text=Text(label,11,Ink);text.HorizontalAlignment=HorizontalAlignment.Center;if(large)text.Background=B("#212121");text.MaxWidth=Math.Max(12,width-14);Grid.SetRow(text,2);tile.Children.Add(text);}
    }
    return tile;
   }
@@ -183,7 +184,7 @@ namespace NumDeck {
    int count=0;
    foreach(var k in keys) {
     Slot slot;Profile.Slots.TryGetValue(k.Id,out slot);
-    string label=SlotLabel(slot);if(slot!=null&&slot.Steps.Count>0)count++;
+    string label=SlotLabel(slot);if(slot!=null&&(slot.Steps.Count>0||slot.HoldScenario!=null))count++;
     var button=keyButtons[k.Id];bool focus=selected==k.Id;
     button.Background=B("#212121");button.BorderBrush=B(focus?Accent:"#505050");button.BorderThickness=new Thickness(2);
     button.Content=TileContent(k,slot,k.Wide*board.PitchWidth-BoardMetrics.Gap,k.Tall*board.PitchHeight-BoardMetrics.Gap);
@@ -235,7 +236,9 @@ namespace NumDeck {
      Transition(rotation,RotateTransform.AngleProperty,rotation.Angle,expanded?0:-90,b.IsVisible,145);
     };
    }
+   if(!search)list.Children.Add(CustomActionsButton());
   }
+  Button CustomActionsButton(){var b=PaletteAction(Loc.T("Мои действия"),"layers",false,()=>{if(!running)BrowseScenarios(mode==WorkspaceMode.Keys);});b.ToolTip=Loc.T("Библиотека сценариев");return b;}
   void AddStep(ActionDef a,Point? position=null,int? at=null) {
    if(running)return;
    var slot=Current;
@@ -278,8 +281,11 @@ namespace NumDeck {
     if(!narrowInspector){var tileArt=new DockPanel {LastChildFill=false};DockPanel.SetDock(preview,Dock.Left);tileArt.Children.Add(preview);art.VerticalAlignment=VerticalAlignment.Bottom;art.Margin=new Thickness(2,0,0,0);tileArt.Children.Add(art);summary.Children.Add(tileArt);}
     else {art.HorizontalAlignment=HorizontalAlignment.Left;summary.Children.Add(art);}
    }
+   if(mode==WorkspaceMode.Keys&&slot!=null&&slot.HoldScenario!=null){
+    var hold=Btn(IconLabel("clock",Glyph,Loc.T("Удержание")+": "+ScenarioLabel(new Step(ScenarioRef,slot.HoldScenario))+" · "+HoldThreshold(slot)+" "+Loc.T("мс")),()=>EditHold(selected));hold.IsEnabled=!running;hold.HorizontalAlignment=HorizontalAlignment.Left;hold.Margin=new Thickness(0,0,0,5);pane.Children.Add(hold);
+   }
    if(!action) {
-    pane.Children.Add(Text(mode==WorkspaceMode.Canvas?slot==null?Loc.T("Нет открытого сценария"):Loc.T("Добавь первый шаг"):Loc.T("Нет назначения"),13,Ink,true));
+    pane.Children.Add(Text(mode==WorkspaceMode.Canvas?slot==null?Loc.T("Нет открытого сценария"):Loc.T("Добавь первый шаг"):slot!=null&&slot.HoldScenario!=null?Loc.T("Короткое нажатие не назначено"):Loc.T("Нет назначения"),13,Ink,true));
     var help=Wrap(mode==WorkspaceMode.Canvas?Loc.T("Действия можно перетаскивать на рабочее поле."):Loc.T("Выбери действие справа или перетащи его на клавишу."));help.Margin=new Thickness(0,4,0,12);pane.Children.Add(help);
     var templates=Btn(IconLabel("list",Glyph,mode==WorkspaceMode.Canvas?Loc.T("Мои сценарии"):Loc.T("Добавить сценарий")),()=>BrowseScenarios(mode==WorkspaceMode.Keys));templates.HorizontalAlignment=HorizontalAlignment.Left;templates.Height=28;templates.Padding=new Thickness(8,0,8,0);pane.Children.Add(templates);
    }
@@ -628,7 +634,7 @@ namespace NumDeck {
    state.Layout=1;DrawAll();Check(keys.Count==23 && Current.Steps.Count==2,"layout and preserved common keys");
    Select("tab",true);AddStep(Catalog.Find("hotkey"));Check(Get<Button>("RunAction").IsEnabled,"shortcut supports manual execution");AddStep(Catalog.Find("obsmic"));Check(!Get<Button>("RunAction").IsEnabled,"illustrative actions cannot run");
    SwitchProfile(1);Check(Current==null,"independent profiles");SwitchProfile(0);Check(Current.Steps.Count==2,"restore profile assignments");
-   Get<TextBox>("ActionSearch").Text="Discord";Check(Get<TextBlock>("CatalogCount").Text.StartsWith("1 /"),"search");Get<TextBox>("ActionSearch").Text="";
+   Get<TextBox>("ActionSearch").Text="Discord";Check(Get<TextBlock>("CatalogCount").Text.StartsWith("0 /"),"retired actions hidden from search");Get<TextBox>("ActionSearch").Text="";
    var aside=Get<StackPanel>("ActionList");var group=Loc.T("Ввод");var body=aside.Children.OfType<StackPanel>().Single(x=>Equals(x.Tag,group));
    var toggle=(Button)((Border)aside.Children[aside.Children.IndexOf(body)-1]).Child;
    for(int i=0;i<4;i++){toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));bool open=i%2==0;Check(body.Parent==aside&&expandedGroups.Contains(group)==open&&body.IsEnabled==open&&body.Height==(open?32*Catalog.Actions.Count(a=>a.Group==group):0),"toggle category in place without rebuilding headers");}
@@ -700,7 +706,7 @@ namespace NumDeck {
     Loc.Initialize(config,test||render?(Environment.GetEnvironmentVariable("NUMDECK_TEST_LANGUAGE")??"ru"):null);
     if(!test&&!render) {
      lease=SettingsLease.TryAcquire(config);
-     if(lease==null){if(!tray&&!SignalResident()){Environment.ExitCode=2;StartupProblem(Loc.T("Возможно, в трее работает предыдущая версия. Нажми стрелку ^ рядом с часами → правой кнопкой на NumDeck Studio → Выход. Затем открой новую версию."));}return;}
+     if(lease==null){if(!tray&&!SignalResident()){Environment.ExitCode=2;StartupProblem(Loc.T("Возможно, NumDeck уже запущен. Щёлкни правой кнопкой по его значку рядом с часами и выбери «Выход». Затем открой новую версию."));}return;}
      activate=new EventWaitHandle(false,EventResetMode.AutoReset,ActivationName());
     }
     var app=new Application();
@@ -750,7 +756,8 @@ namespace NumDeck {
      bool recorder=args[0]=="--render-recorder";if(recorder){width=510;height=334;}
      bool code=args[0]=="--render-code";if(code){width=720;height=520;}
      bool splash=args[0]=="--render-splash";if(splash){width=480;height=220;}
-     var content=splash?(FrameworkElement)StartupSplash.Create().Content:dialog?studio.ProfileDialogPreview():library?studio.ScenarioLibraryPreview():recorder?studio.KeyRecorderPreview():code?studio.CodeEditorPreview():(FrameworkElement)studio.Window.Content;content.Width=width;content.Height=height;
+     bool art=args[0]=="--render-art"||args[0]=="--render-art-editor";bool framing=args[0]=="--render-art-editor";if(art)width=framing?484:464;
+     var content=art?studio.ArtWindowPreview(framing):splash?(FrameworkElement)StartupSplash.Create().Content:dialog?studio.ProfileDialogPreview():library?studio.ScenarioLibraryPreview():recorder?studio.KeyRecorderPreview():code?studio.CodeEditorPreview():(FrameworkElement)studio.Window.Content;content.Width=width;if(art){content.Measure(new Size(width,Double.PositiveInfinity));height=(int)Math.Ceiling(content.DesiredSize.Height);}content.Height=height;
      content.Measure(new Size(width,height));content.Arrange(new Rect(0,0,width,height));content.UpdateLayout();
      if(args[0]=="--render-popup"){studio.PutChoicePreview();content.UpdateLayout();}
      var surface=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);surface.Render(content);

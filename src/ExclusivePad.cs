@@ -41,6 +41,10 @@ namespace NumDeck {
    }
   }
   static string SlotFromBridge(string line,Dictionary<string,string> map){
+   uint elapsed;return SlotFromBridge(line,map,out elapsed);
+  }
+  static string SlotFromBridge(string line,Dictionary<string,string> map,out uint elapsed){
+   elapsed=0;if(line!=null&&line.Length>13){if(line.Length>24||line[13]!=' '||!UInt32.TryParse(line.Substring(14),System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out elapsed))return null;line=line.Substring(0,13);}
    if(map==null||line==null||line.Length!=13||!line.StartsWith("RELEASE ",StringComparison.Ordinal))return null;
    string code=line.Substring(8),id;return BridgeCodes.Contains(code)&&map.TryGetValue(code,out id)?id:null;
   }
@@ -75,20 +79,21 @@ namespace NumDeck {
    }
   }
   void ReceiveBridgeKey(string frame){
-   string id=SlotFromBridge(frame,state.PadKeys);Slot slot;
+   uint elapsed;string id=SlotFromBridge(frame,state.PadKeys,out elapsed);
    if(padProbe!=null){if(id!=null)padProbe(id);return;}
-   if(id!=null&&!running&&!closing&&training==null&&window.IsEnabled&&Profile.Slots.TryGetValue(id,out slot)&&slot!=null&&slot.Steps.Count>0)StartPadSlot(slot,MacroKeys.GetForegroundWindow(),id);
+   DispatchPadRelease(id,elapsed);
   }
   internal async Task VerifyWslPipe(){
    SetJournalEnabled(true);trace.Clear();state.PadKeys=StandardPad();var order=Catalog.Keys(1).OrderBy(k=>k.Row).ThenBy(k=>k.Col).Select(k=>k.Id).ToArray();
    foreach(var id in order){var slot=new Slot();slot.Steps.Add(new Step("delay","0"));Profile.Slots[id]=slot;}
+   var alt=new SavedScenario("fixture-hold");alt.Content.Steps.Add(new Step("delay","0"));alt.Content.Steps.Add(new Step("delay","0"));state.Scenarios.Add(alt);Profile.Slots[order[0]].HoldScenario=alt.Id;
    string file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"bridge","reader-linux-amd64");
    if(file.Length<3||file[1]!=':')throw new IOException("Test needs a local drive");
    string linux="/mnt/"+Char.ToLowerInvariant(file[0])+file.Substring(2).Replace((char)92,'/');
    var start=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"wsl.exe"),"--system --exec "+CommandActions.QuoteArgument(linux)+" --test-packets"){UseShellExecute=false,RedirectStandardOutput=true,CreateNoWindow=true};
    using(var child=Process.Start(start)){
     Check(await child.StandardOutput.ReadLineAsync()=="READY 1","reader ready");
-    foreach(string id in order){var line=await child.StandardOutput.ReadLineAsync();Check(SlotFromBridge(line,state.PadKeys)==id,"packet for "+id);trace.Clear();ReceiveBridgeKey(line);var watch=Stopwatch.StartNew();while(running&&watch.ElapsedMilliseconds<5000)await Task.Delay(5);Check(!running&&trace.Count==2&&trace[0]=="NumPad · "+id&&status.Text.StartsWith(Loc.T("Выполнено шагов: 1")),"WSL release triggers only the expected assignment: "+id);}
+    foreach(string id in order){var line=await child.StandardOutput.ReadLineAsync();Check(SlotFromBridge(line,state.PadKeys)==id,"packet for "+id);trace.Clear();ReceiveBridgeKey(line);var watch=Stopwatch.StartNew();while(running&&watch.ElapsedMilliseconds<5000)await Task.Delay(5);Check(!running&&trace.Count==(id==order[0]?3:2)&&trace[0]=="NumPad · "+id,"WSL release triggers only the expected assignment: "+id);}
     Check(await child.StandardOutput.ReadLineAsync()==null&&child.WaitForExit(3000)&&child.ExitCode==0,"reader clean EOF");
    }
   }

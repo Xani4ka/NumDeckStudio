@@ -24,7 +24,7 @@ namespace NumDeck {
    Button undo=null,next=null,save=null;
    Action refresh=()=>{
     tokens.Children.Clear();
-    foreach(var chord in list){if(chord!=list[0])tokens.Children.Add(Text(" → ",12,Dim));if(chord.Count==0)tokens.Children.Add(Text(Loc.T("Ожидаю клавишу…"),12,Dim));foreach(string key in chord){var block=Card(Text(key,12,Ink,true),"#354354","#57718F",4);block.Margin=new Thickness(0,0,4,4);tokens.Children.Add(block);}}
+    foreach(var chord in list){if(chord!=list[0])tokens.Children.Add(Text("; ",12,Dim));if(chord.Count==0)tokens.Children.Add(Text(Loc.T("Ожидаю клавишу…"),12,Dim));foreach(string key in chord){var block=Card(Text(key,12,Ink,true),"#354354","#57718F",4);block.Margin=new Thickness(0,0,4,4);tokens.Children.Add(block);}}
     undo.IsEnabled=list.Count>1||list[0].Count>0;next.IsEnabled=list.Last().Count>0&&list.Count<32;save.IsEnabled=list.Any(c=>c.Count>0);
     count.Text=single?Loc.T("Клавиша: ")+list[0].Count+" / 1":Loc.T("Сочетание ")+list.Count+Loc.T(" / 32   ·   Клавиш в нём: ")+list.Last().Count+" / 16";chipScroll.ScrollToEnd();
    };
