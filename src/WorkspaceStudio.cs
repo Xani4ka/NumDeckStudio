@@ -29,7 +29,7 @@ namespace NumDeck {
    var original=(FrameworkElement)window.Content;var modes=Get<StackPanel>("Modes");Detach(modes);window.Content=null;
    shell=WindowFrame.Wrap(window,original,false,modes);window.Content=shell;WindowFrame.SetIcon(window);
    if(state.JournalDock==null)state.JournalDock=new DockPreference("Bottom",245,146);
-   if(state.ActionsDock==null)state.ActionsDock=new DockPreference("Right",272,248);
+   if(state.ActionsDock==null)state.ActionsDock=new DockPreference("Right",320,248);
    if(state.InspectorDock==null)state.InspectorDock=new DockPreference("Bottom",332,224);
    center=new Grid {ClipToBounds=true,Background=B("#2B2B2B")};
    var boardPane=Get<Grid>("BoardPane");Detach(boardPane);center.Children.Add(boardPane);
@@ -144,10 +144,16 @@ namespace NumDeck {
    for(int i=0;i<6;i++)dots.Children.Add(new System.Windows.Shapes.Ellipse {Width=2,Height=2,Fill=B("#888888")});
    handle.Children.Add(dots);handle.Children.Add(Text(id=="actions"?Loc.T("Действия"):id=="journal"?Loc.T("Журнал"):Loc.T("Свойства"),11,"#C9C9C9",true));title.Children.Add(handle);title.Cursor=Cursors.SizeAll;
    title.ToolTip=Loc.T("Перетащи заголовок на одну из четырёх зон закрепления.");
-   var menu=Btn(Text("⋯",15),null);menu.Style=(Style)window.FindResource("ActionRow");menu.Cursor=Cursors.Arrow;menu.ToolTip=Loc.T("Расположение панели");AutomationProperties.SetName(menu,Loc.T("Расположение панели"));Grid.SetColumn(menu,1);title.Children.Add(menu);
+   if(id=="journal"){
+    title.ColumnDefinitions.Insert(1,new ColumnDefinition{Width=GridLength.Auto});
+    journalOff=Btn(Loc.T("Выключить журнал"),()=>{SetJournalEnabled(false);Get<Button>("JournalToggle").Focus();});
+    journalOff.Height=23;journalOff.Padding=new Thickness(8,0,8,0);journalOff.Margin=new Thickness(4,0,4,0);journalOff.Cursor=Cursors.Hand;
+    Grid.SetColumn(journalOff,1);title.Children.Add(journalOff);
+   }
+   var menu=Btn(Text("⋯",15),null);menu.Style=(Style)window.FindResource("ActionRow");menu.Cursor=Cursors.Arrow;menu.ToolTip=Loc.T("Расположение панели");AutomationProperties.SetName(menu,Loc.T("Расположение панели"));Grid.SetColumn(menu,title.ColumnDefinitions.Count-1);title.Children.Add(menu);
    menu.Click+=(s,e)=>{
     var choices=new List<Choice>();for(int i=0;i<DockSides.Length;i++){Dock side=(Dock)Enum.Parse(typeof(Dock),DockSides[i]);choices.Add(new Choice(DockNames[i],null,GetDock(id)==side,()=>SetDock(id,side)));}
-    choices.Add(new Choice(Loc.T("Сбросить рабочее место"),"tune",false,()=>{state.JournalDock=new DockPreference("Bottom",245,146);state.ActionsDock=new DockPreference("Right",272,248);state.InspectorDock=new DockPreference("Bottom",332,224);Changed();LayoutDocks();}));
+    choices.Add(new Choice(Loc.T("Сбросить рабочее место"),"tune",false,()=>{state.JournalDock=new DockPreference("Bottom",245,146);state.ActionsDock=new DockPreference("Right",320,248);state.InspectorDock=new DockPreference("Bottom",332,224);Changed();LayoutDocks();}));
     ShowChoices(menu,choices,205);
    };
    Point start=new Point();bool pending=false;
@@ -193,13 +199,26 @@ namespace NumDeck {
    if(keys!=null)DrawInspector();
   }
   UniformGrid profileCards;
+  Button listViewButton,cardViewButton;
+  void SetProfileView(bool cards){if(state.ProfileCardView==cards)return;state.ProfileCardView=cards;Changed();DrawProfileCards();}
+  void PaintProfileView(Button button,bool selected){
+   string label=button==listViewButton?Loc.T("Список"):Loc.T("Карточки");
+   button.Content=IconLabel(button==listViewButton?"list":"grid",selected?"#8CBEFD":Glyph,label);
+   button.Background=B(selected?"#343B46":"Transparent");button.BorderBrush=B(selected?"#48586B":"Transparent");
+   AutomationProperties.SetName(button,label+(selected?Loc.T(", выбрано"):""));
+  }
+  Border ProfileRail(UIElement child){return new Border{Child=child,Padding=new Thickness(2),CornerRadius=new CornerRadius(8),Background=B("#252525"),BorderBrush=B(Line),BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center};}
+  void StyleProfileButton(Button b){b.Style=(Style)window.FindResource("ProfileButton");}
   FrameworkElement MakeProfiles() {
    var main=new Grid();main.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});main.RowDefinitions.Add(new RowDefinition());
    var heading=new Grid {Margin=new Thickness(24,24,24,16)};heading.ColumnDefinitions.Add(new ColumnDefinition());heading.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
    var titles=new StackPanel();titles.Children.Add(Text(Loc.T("Профили"),23,Ink,true));var tip=Wrap(Loc.T("У каждого профиля свои назначения. Сценарии из библиотеки можно использовать в любом."));tip.Margin=new Thickness(0,4,0,0);titles.Children.Add(tip);heading.Children.Add(titles);
-   var add=Btn(IconLabel("plus",Glyph,Loc.T("Новый профиль")),()=>EditProfile(true),true);add.Height=32;Grid.SetColumn(add,1);heading.Children.Add(add);main.Children.Add(heading);
+   var actions=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(actions,1);heading.Children.Add(actions);
+   listViewButton=Btn(Loc.T("Список"),()=>SetProfileView(false));cardViewButton=Btn(Loc.T("Карточки"),()=>SetProfileView(true));
+   var segments=new StackPanel{Orientation=Orientation.Horizontal};actions.Children.Add(ProfileRail(segments));foreach(var button in new[]{listViewButton,cardViewButton}){StyleProfileButton(button);button.Height=26;button.Padding=new Thickness(8,0,8,0);segments.Children.Add(button);}
+   var add=Btn(IconLabel("plus",Glyph,Loc.T("Новый профиль")),()=>EditProfile(true),true);StyleProfileButton(add);add.Background=B("#354354");add.BorderBrush=B("#628FC3");AutomationProperties.SetName(add,Loc.T("Новый профиль"));add.Height=32;add.Margin=new Thickness(8,0,0,0);actions.Children.Add(add);main.Children.Add(heading);
    profileCards=new UniformGrid {Columns=2,MaxWidth=1020,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(20,0,20,20)};
-   main.SizeChanged+=(s,e)=>profileCards.Columns=e.NewSize.Width>=1000?3:2;
+   main.SizeChanged+=(s,e)=>profileCards.Columns=state.ProfileCardView?(e.NewSize.Width>=1000?3:2):1;
    var scroll=new ScrollViewer {VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Content=profileCards};Grid.SetRow(scroll,1);main.Children.Add(scroll);return main;
   }
   static string AssignmentCount(int count) {
@@ -217,33 +236,42 @@ namespace NumDeck {
    if(running||!state.Profiles.Contains(profile))return;RecordEdit(Loc.T("Стартовый профиль"));bool pin=!profile.OpenOnStartup;
    foreach(var p in state.Profiles)p.OpenOnStartup=pin&&p==profile;Changed();DrawProfileCards();SaveProfileChange();
   }
+  static int ProfileInsertIndex(int from,int target,bool after){int gap=target+(after?1:0);return gap-(from<gap?1:0);}
   void AllowProfileDrag(Grid handle,Border card,Profile profile){
    handle.Background=Brushes.Transparent;handle.Cursor=Cursors.SizeAll;handle.ToolTip=Loc.T("Перетащи на другую карточку, чтобы изменить порядок");
    Point start=new Point();bool pending=false;handle.MouseLeftButtonDown+=(s,e)=>{if(running)return;start=e.GetPosition(handle);pending=handle.CaptureMouse();e.Handled=pending;};
    handle.LostMouseCapture+=(s,e)=>pending=false;handle.MouseLeftButtonUp+=(s,e)=>{if(handle.IsMouseCaptured)handle.ReleaseMouseCapture();};
    handle.MouseMove+=(s,e)=>{if(!pending||e.LeftButton!=MouseButtonState.Pressed)return;var pos=e.GetPosition(handle);if(Math.Abs(pos.X-start.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(pos.Y-start.Y)<SystemParameters.MinimumVerticalDragDistance)return;
     handle.ReleaseMouseCapture();draggingProfile=profile;try{DragDrop.DoDragDrop(handle,new DataObject(ProfileDrag,true),DragDropEffects.Move);}finally{draggingProfile=null;}};
-   card.AllowDrop=true;var normal=card.BorderBrush;
-   card.DragOver+=(s,e)=>{bool ok=draggingProfile!=null&&draggingProfile!=profile&&e.Data.GetDataPresent(ProfileDrag,false);card.BorderBrush=ok?B(Accent):normal;e.Effects=ok?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;};
-   card.DragLeave+=(s,e)=>card.BorderBrush=normal;card.Drop+=(s,e)=>{card.BorderBrush=normal;if(draggingProfile!=null&&e.Data.GetDataPresent(ProfileDrag,false))MoveProfile(draggingProfile,state.Profiles.IndexOf(profile));e.Handled=true;};
+   card.AllowDrop=true;var normal=card.BorderBrush;var edge=card.BorderThickness;
+   Func<DragEventArgs,bool> valid=e=>!running&&draggingProfile!=null&&draggingProfile!=profile&&e.Data.GetDataPresent(ProfileDrag,false);
+   Func<DragEventArgs,bool> after=e=>state.ProfileCardView?e.GetPosition(card).X>=card.ActualWidth/2:e.GetPosition(card).Y>=card.ActualHeight/2;
+   Action clear=()=>{card.BorderBrush=normal;card.BorderThickness=edge;};
+   card.DragOver+=(s,e)=>{bool ok=valid(e);if(ok){bool tail=after(e);card.BorderBrush=B(Accent);card.BorderThickness=state.ProfileCardView?new Thickness(tail?0:3,0,tail?3:0,0):new Thickness(0,tail?0:3,0,tail?3:0);}else clear();e.Effects=ok?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;};
+   card.DragLeave+=(s,e)=>clear();card.Drop+=(s,e)=>{bool ok=valid(e);bool tail=after(e);clear();if(ok)MoveProfile(draggingProfile,ProfileInsertIndex(state.Profiles.IndexOf(draggingProfile),state.Profiles.IndexOf(profile),tail));e.Effects=ok?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;};
   }
   void DrawProfileCards() {
-   profileCards.Children.Clear();
+   bool list=!state.ProfileCardView;profileCards.Columns=list?1:profileSurface.ActualWidth>=1000?3:2;
+   PaintProfileView(listViewButton,list);PaintProfileView(cardViewButton,!list);profileCards.Children.Clear();
    for(int i=0;i<state.Profiles.Count;i++) {
     int index=i;var profile=state.Profiles[i];bool active=index==state.Active;
-    var layout=new Grid();layout.RowDefinitions.Add(new RowDefinition());layout.RowDefinitions.Add(new RowDefinition{Height=new GridLength(29)});
-    var top=new Grid();top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(54)});top.ColumnDefinitions.Add(new ColumnDefinition());layout.Children.Add(top);
-    var mark=new Border{Width=42,Height=42,CornerRadius=new CornerRadius(6),Background=B(active?"#324960":"#393939"),Child=ArtGlyph(profile.Icon,profile.Image,"layers",active?"#A0C9FB":Glyph,28),HorizontalAlignment=HorizontalAlignment.Left};top.Children.Add(mark);
-    var titles=new StackPanel {VerticalAlignment=VerticalAlignment.Center};titles.Children.Add(Text(profile.Name,15,Ink,true));titles.Children.Add(Text(AssignmentCount(profile.Slots.Values.Count(slot=>slot.Steps.Count>0)),11,Dim));Grid.SetColumn(titles,1);top.Children.Add(titles);
-    var foot=new DockPanel {LastChildFill=false,Margin=new Thickness(0,4,0,0)};Grid.SetRow(foot,1);layout.Children.Add(foot);
+    var layout=new Grid();if(list){layout.ColumnDefinitions.Add(new ColumnDefinition());layout.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});}else {layout.RowDefinitions.Add(new RowDefinition());layout.RowDefinitions.Add(new RowDefinition{Height=new GridLength(29)});}
+    var top=new Grid();top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(16)});top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(list?44:54)});top.ColumnDefinitions.Add(new ColumnDefinition());layout.Children.Add(top);
+    var grip=new UniformGrid{Columns=2,Rows=3,Width=8,Height=14,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};
+    for(int dot=0;dot<6;dot++)grip.Children.Add(new System.Windows.Shapes.Ellipse{Width=2.5,Height=2.5,Fill=B(Dim)});top.Children.Add(grip);
+    var mark=new Border{Width=list?32:42,Height=list?32:42,CornerRadius=new CornerRadius(6),Background=B(active?"#324960":"#393939"),Child=ArtGlyph(profile.Icon,profile.Image,"layers",active?"#A0C9FB":Glyph,list?22:28),HorizontalAlignment=HorizontalAlignment.Left};Grid.SetColumn(mark,1);top.Children.Add(mark);
+    var titles=new StackPanel {VerticalAlignment=VerticalAlignment.Center};titles.Children.Add(Text(profile.Name,list?13:15,Ink,true));titles.Children.Add(Text(AssignmentCount(profile.Slots.Values.Count(slot=>slot.Steps.Count>0)),11,Dim));Grid.SetColumn(titles,2);top.Children.Add(titles);
+    var foot=new DockPanel {LastChildFill=false,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,list?0:4,0,0)};if(list)Grid.SetColumn(foot,1);else Grid.SetRow(foot,1);layout.Children.Add(foot);
     var commands=new StackPanel {Orientation=Orientation.Horizontal};DockPanel.SetDock(commands,Dock.Right);foot.Children.Add(commands);
-    var priority=SmallButton(Text(profile.OpenOnStartup?"★":"☆",16,profile.OpenOnStartup?"#E8C371":Glyph),profile.OpenOnStartup?Loc.T("При запуске открывать последний профиль"):Loc.T("При запуске открывать этот профиль"),()=>ToggleStartupProfile(profile));commands.Children.Add(priority);
-    var up=SmallButton(Icon("up",Glyph,14),Loc.T("Выше"),()=>MoveProfile(profile,index-1));up.IsEnabled=!running&&index>0;commands.Children.Add(up);
-    var down=SmallButton(Icon("down",Glyph,14),Loc.T("Ниже"),()=>MoveProfile(profile,index+1));down.IsEnabled=!running&&index+1<state.Profiles.Count;commands.Children.Add(down);
-    var edit=Btn(Icon("tune",Glyph,14),()=>EditProfile(false,profile));edit.Height=26;edit.Width=28;edit.Padding=new Thickness(4);edit.ToolTip=Loc.T("Настроить профиль");AutomationProperties.SetName(edit,Loc.T("Настроить профиль ")+profile.Name);commands.Children.Add(edit);
-    if(active)foot.Children.Add(Text(Loc.T("●  Активный"),11,"#A0C9FB",true));
-    else {var choose=Btn(Text(Loc.T("Выбрать"),11),()=>SwitchProfile(index));choose.Height=26;choose.Padding=new Thickness(8,0,8,0);choose.Margin=new Thickness(0,0,6,0);commands.Children.Insert(0,choose);}
-    var card=Card(layout,active?"#303741":"#303030",active?"#536D8D":"#3F3F3F",12);card.Height=111;card.Margin=new Thickness(4,0,4,8);AllowProfileDrag(top,card,profile);profileCards.Children.Add(card);
+    var tools=new StackPanel{Orientation=Orientation.Horizontal};commands.Children.Add(ProfileRail(tools));
+    var priority=SmallButton(Text(profile.OpenOnStartup?"★":"☆",16,profile.OpenOnStartup?"#E8C371":Glyph),profile.OpenOnStartup?Loc.T("При запуске открывать последний профиль"):Loc.T("При запуске открывать этот профиль"),()=>ToggleStartupProfile(profile));tools.Children.Add(priority);
+    var up=SmallButton(Icon("up",Glyph,14),Loc.T("Выше"),()=>MoveProfile(profile,index-1));up.IsEnabled=!running&&index>0;tools.Children.Add(up);
+    var down=SmallButton(Icon("down",Glyph,14),Loc.T("Ниже"),()=>MoveProfile(profile,index+1));down.IsEnabled=!running&&index+1<state.Profiles.Count;tools.Children.Add(down);
+    var edit=Btn(Icon("tune",Glyph,14),()=>EditProfile(false,profile));edit.Height=26;edit.Width=28;edit.Padding=new Thickness(4);edit.ToolTip=Loc.T("Настроить профиль");AutomationProperties.SetName(edit,Loc.T("Настроить профиль ")+profile.Name);tools.Children.Add(edit);
+    foreach(var tool in new[]{priority,up,down,edit}){StyleProfileButton(tool);tool.Width=27;tool.Height=22;tool.Margin=new Thickness(0);tool.Padding=new Thickness(2,0,2,0);tool.Background=B("Transparent");tool.BorderBrush=B("Transparent");}
+    if(active){var badge=Text(Loc.T("●  Активный"),11,"#A0C9FB",true);badge.Margin=new Thickness(0,0,8,0);foot.Children.Add(badge);}
+    else {var choose=Btn(Text(Loc.T("Выбрать"),11),()=>SwitchProfile(index));StyleProfileButton(choose);choose.Background=B("#343B46");choose.BorderBrush=B("#48586B");choose.Height=28;choose.Padding=new Thickness(8,0,8,0);choose.Margin=new Thickness(0,0,6,0);commands.Children.Insert(0,choose);}
+    var card=Card(layout,active?"#303741":"#303030",active?"#536D8D":"#3F3F3F",list?8:12);card.Height=list?54:111;card.Margin=new Thickness(4,0,4,list?4:8);AllowProfileDrag(top,card,profile);profileCards.Children.Add(card);
    }
   }
  }

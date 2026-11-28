@@ -8,26 +8,32 @@ namespace NumDeck {
  internal sealed partial class Studio {
   internal void SetupWorkspacePreview(string display) {
    SetupPreview(display);
-   if(display=="--render-canvas") {
+   if(display.EndsWith("-outlier")){SetupWorkspacePreview(display.Replace("-outlier","-branches"));SetStepPosition(Current.Steps[3],new Point(1056,704));DrawCanvas();SetZoom(.45);}
+   else if(display.EndsWith("-assigned")){Select("7",true);var item=new SavedScenario("123");item.Content.Steps.Add(new Step("delay","500"));state.Scenarios.Add(item);AttachScenario(item);expandedGroups.Clear();expandedGroups.Add(Loc.T("Мои сценарии"));DrawCatalog();}
+   else if(display.EndsWith("-wire")){SetupWorkspacePreview(display.Replace("-wire","-branches"));ShowGuide(new Point(),0,3,true);}
+   else if(display.EndsWith("-delay")){CreateScenario(Loc.T("Задержка"));AddStep(Catalog.Find("delay"));SetDelayUnit(canvasSelection,true);} else if(display.EndsWith("-branches")){
+    CreateScenario(Loc.T("Если запущена программа"));AddStep(Catalog.Find(BlockLogic.If));AddStep(Catalog.Find("delay"));SelectNode(Current.Steps[2]);AddStep(Catalog.Find("builtin"));SelectNode(Current.Steps[0]);SetZoom(display.Contains("compact")?.50:.65);
+   } else if(display=="--render-canvas") {
     var scenario=CreateScenario(Loc.T("Открыть рабочую заметку"));var slot=scenario.Content;slot.Steps.Add(new Step("builtin","Блокнот"));slot.Steps.Add(new Step("delay","800"));slot.Steps.Add(new Step("type",Loc.T("План на сегодня")));
     DrawCanvas();SetZoom(.8);expandedGroups.Add(Loc.T("Сценарии"));
     canvasSelection=slot.Steps[1];HighlightNodes();DrawInspector();
    } else if(display=="--render-library") {
     foreach(var title in new[]{Loc.T("Рабочая заметка"),Loc.T("Звуки на паузу"),Loc.T("Открыть инструменты"),Loc.T("Подготовить рабочий стол"),Loc.T("Сменить профиль на Игры")})state.Scenarios.Add(new SavedScenario(title));
     state.Scenarios[0].Content.Steps.Add(new Step("builtin","Блокнот"));
-   } else if(display=="--render-profiles")SetMode(WorkspaceMode.Profiles);
+   } else if(display=="--render-profiles"||display=="--render-compact-profiles")SetMode(WorkspaceMode.Profiles);
    else if(display=="--render-docked") {SetDock("actions",Dock.Bottom);Pref("actions").Height=184;SetDock("inspector",Dock.Right);Pref("inspector").Width=350;SizeDocks();}
    if(display.EndsWith("-journal")){SetJournalEnabled(true);Simulate();}
    if(display=="--render-dock-targets")Get<Grid>("DockOverlay").Visibility=Visibility.Visible;
    DrawCatalog();
   }
+  internal void PreviewArrange(){AutoArrange();}
   internal FrameworkElement ArtWindowPreview(bool editor){var dialog=editor?BuildArtEditor(null,"launch",null,new ArtFrame(1),true,v=>{}):BuildArtDialog(null,null,"launch",(a,b,c)=>{},null,null,1,v=>{},()=>null);return (FrameworkElement)dialog.Content;}
   internal FrameworkElement ScenarioLibraryPreview() {return (FrameworkElement)BuildScenarioLibrary(false).Content;}
   internal FrameworkElement ProfileDialogPreview() {return (FrameworkElement)BuildProfileDialog(false).Content;}
-  internal void PutChoicePreview() {
-   var anchor=Get<Button>("Profiles");var origin=anchor.TranslatePoint(new Point(0,anchor.ActualHeight+3),shell);
+  internal void PutChoicePreview(bool settingsMenu=false) {
+   var anchor=Get<Button>(settingsMenu?"AppSettings":"Profiles");var origin=anchor.TranslatePoint(new Point(0,anchor.ActualHeight+3),shell);
    var overlay=new Canvas {IsHitTestVisible=false};Grid.SetRowSpan(overlay,2);System.Windows.Controls.Panel.SetZIndex(overlay,10);shell.Children.Add(overlay);
-   var choices=ChoiceSurface(ProfileChoices(),218);Canvas.SetLeft(choices,origin.X);Canvas.SetTop(choices,origin.Y);overlay.Children.Add(choices);
+   var choices=settingsMenu?ChoiceSurface(SettingsChoices(true),220,compactLabels:true):ChoiceSurface(ProfileChoices(),218);if(settingsMenu)origin.Y-=104+anchor.ActualHeight;Canvas.SetLeft(choices,origin.X);Canvas.SetTop(choices,origin.Y);overlay.Children.Add(choices);
   }
   internal void VerifyWorkspaceTools() {
    SetupPreview("--render-example");var root=(FrameworkElement)window.Content;root.Width=920;root.Height=824;
@@ -47,10 +53,11 @@ namespace NumDeck {
    Check(Grid.GetRow(Get<StackPanel>("InspectorTools"))==1,"narrow inspector toolbar");
    var q=Get<TextBox>("ActionSearch");q.Text=Catalog.Find("hotkey").Name;Check(Get<System.Windows.Controls.Primitives.UniformGrid>("PaletteActions").Children.Count==1,"horizontal palette searches other groups");q.Clear();
    SetMode(WorkspaceMode.Profiles);layout();Check(profileCards.Children.Count==state.Profiles.Count&&dockBands.Count==0,"profile workspace");
-   Check(profileCards.ActualHeight<=Math.Ceiling(state.Profiles.Count/2.0)*119+1,"profile grid packed at top");
+   Check(profileCards.Columns==1&&profileCards.ActualHeight<=state.Profiles.Count*58+1,"compact profile list by default");var activeBefore=Profile;SetProfileView(true);layout();FlushForTest();Check(Profile==activeBefore&&Store.Load(settings).ProfileCardView&&profileCards.Columns==2,"card preference persists without switching profiles");
+   Check(profileCards.ActualHeight<=Math.Ceiling(state.Profiles.Count/2.0)*119+1,"profile grid packed at top");SetProfileView(false);layout();
    var choices=ChoiceSurface(ProfileChoices(),218);choices.Measure(new Size(218,400));Check(choices.DesiredSize.Width==218&&choices.DesiredSize.Height>90,"themed selector geometry");
    var prior=TileSlot;var scenario=CreateScenario(Loc.T("Независимый сценарий"));AddStep(Catalog.Find("app"));AddStep(Catalog.Find("delay"),new Point(169,231));AddStep(Catalog.Find("press"));layout();
-   var slot=Current;Check(slot.Steps.Count==3&&cards.Count==3&&lines.Children.Count==4,"canvas nodes and edges");
+   var slot=Current;var firstCard=cards[slot.Steps[0]];var header=((Grid)((Grid)firstCard.Child).Children[0]).Children[0];header.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left){RoutedEvent=System.Windows.Input.Mouse.PreviewMouseDownEvent});Check(canvasSelection==slot.Steps[0],"header selects before Thumb handles click");ShowGuide(new Point(),0,2,true);Check(gestureLayer!=null&&!gestureLayer.IsHitTestVisible&&slot.Steps[1].Id=="delay","link preview does not edit");ClearGesture();Check(slot.Steps.Count==3&&cards.Count==3&&lines.Children.Count==4,"canvas nodes and edges");
    Check(graphScroll.ExtentWidth>graphScroll.ViewportWidth&&graphScroll.ExtentHeight>graphScroll.ViewportHeight,"canvas has working scroll range even with few nodes");
    graphScroll.ScrollToHorizontalOffset(49);graphScroll.ScrollToVerticalOffset(64);layout();
    Check(graphScroll.HorizontalOffset>0&&graphScroll.VerticalOffset>0,"scrolling moves viewport in both axes");
@@ -127,6 +134,7 @@ namespace NumDeck {
    return null;
   }
   internal void VerifyProfilePriority(){
+   Check(ProfileInsertIndex(0,2,false)==1&&ProfileInsertIndex(0,2,true)==2&&ProfileInsertIndex(2,0,false)==0&&ProfileInsertIndex(2,0,true)==1,"profile insertion on either side in both directions");
    var original=Profile;var dialog=BuildProfileDialog(true);var name="QA - custom";
    var field=FindByAutomationId<TextBox>(dialog,"ProfileName");var save=FindByAutomationId<Button>(dialog,"ProfileSave");
    field.Text=name;save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));WaitForTest(CommitProfileChange());

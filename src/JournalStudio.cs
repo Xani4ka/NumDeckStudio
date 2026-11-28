@@ -9,11 +9,11 @@ namespace NumDeck {
  internal sealed partial class Studio {
   const int JournalLimit=150;
   readonly ObservableCollection<string> trace=new ObservableCollection<string>();
+  Button journalOff;
   bool journalEnabled,journalScrollPending;
   void InitializeJournal(){
    Get<ItemsControl>("JournalEntries").ItemsSource=trace;
    Get<Button>("JournalToggle").Click+=(s,e)=>SetJournalEnabled(!journalEnabled);
-   Get<Button>("JournalOff").Click+=(s,e)=>{SetJournalEnabled(false);Get<Button>("JournalToggle").Focus();};
    SetJournalEnabled(false);
   }
   void SetJournalEnabled(bool enabled){

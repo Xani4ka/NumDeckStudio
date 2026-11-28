@@ -36,7 +36,7 @@ namespace NumDeck {
   void ClearTileActions(string id) {
    Slot slot;
    if(running||!Profile.Slots.TryGetValue(id,out slot)||slot.Steps.Count==0)return;
-   RecordEdit(Loc.T("Очистить действия клавиши"));slot.Steps.Clear();ApplyTileEdit(id,Loc.T("Действия очищены · оформление сохранено"));
+   RecordEdit(Loc.T("Очистить действия клавиши"));slot.Steps.Clear();slot.AlternateScenario=null;slot.AlternateNext=false;ApplyTileEdit(id,Loc.T("Действия очищены · оформление сохранено"));
   }
   async void RunSelectedTile() {await Run();}
   void RenameProfileTargets(string oldName,string newName) {
@@ -49,6 +49,7 @@ namespace NumDeck {
    if(running)return;Select(id,true);var choices=new List<Choice>();
    bool assigned=TileSlot!=null&&TileSlot.Steps.Count>0;
    if(assigned) {
+    choices.Add(new Choice(Loc.T("Кнопка-переключатель"),"fork",TileSlot.AlternateScenario!=null,()=>EditToggle(id)));
     if(ExpandSteps(TileSlot).All(IsRunnableStep))choices.Add(new Choice(Loc.T("Выполнить…"),"play",false,RunSelectedTile));
     choices.Add(new Choice(Loc.T("Симуляция"),"list",false,Simulate));
    }

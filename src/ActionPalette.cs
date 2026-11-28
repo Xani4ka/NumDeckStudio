@@ -23,19 +23,20 @@ namespace NumDeck {
   void DrawPalette(List<ActionDef> items,bool search) {
    var headings=Get<StackPanel>("PaletteCategories");var grid=Get<UniformGrid>("PaletteActions");
    headings.Children.Clear();grid.Children.Clear();
-   foreach(string label in Catalog.Actions.Select(a=>a.Group).Distinct()) {
+   string library=Loc.T("Мои сценарии");foreach(string label in Catalog.Actions.Select(a=>a.Group).Distinct().Concat(new[]{library})) {
     string group=label;bool active=!search&&group==paletteGroup;
-    var button=Btn(Text(group,12,active?"#D5E7FD":Glyph,active),()=>{if(active)return;paletteGroup=group;var field=Get<TextBox>("ActionSearch");if(field.Text.Length>0)field.Clear();else DrawCatalog();Get<ScrollViewer>("PaletteScroll").ScrollToTop();FadeIn(grid);});
+    var button=Btn(IconLabel(CategoryIcon(group),active?"#D5E7FD":Glyph,group),()=>{if(active)return;paletteGroup=group;var field=Get<TextBox>("ActionSearch");if(field.Text.Length>0)field.Clear();else DrawCatalog();Get<ScrollViewer>("PaletteScroll").ScrollToTop();FadeIn(grid);});
     button.Padding=new Thickness(9,0,9,0);button.Margin=new Thickness(0,0,5,5);button.Height=24;
     button.Background=B(active?"#333E4C":"#2E2E2E");button.BorderBrush=B(active?"#547092":"#3D3D3D");
     AutomationProperties.SetName(button,Loc.T("Действия: ")+group);headings.Children.Add(button);
    }
-   if(!search)headings.Children.Insert(0,CustomActionsButton());
+   var filter=Get<TextBox>("ActionSearch").Text.Trim();bool showLibrary=search?(library+" "+Loc.T("Библиотека сценариев")).IndexOf(filter,StringComparison.CurrentCultureIgnoreCase)>=0:paletteGroup==library;
+   if(showLibrary)grid.Children.Add(PaletteAction(Loc.T("Библиотека сценариев"),"library-shelf",false,OpenPersonalLibrary));
    var filtered=(search?items:items.Where(a=>a.Group==paletteGroup)).ToArray();
    foreach(var a in filtered) {
     var b=PaletteAction(a.Name,a.Icon,!a.Real,()=>AddStep(a));b.ToolTip=a.Name+(a.Real?Loc.T(" · добавить или перетащить"):Loc.T(" · только симуляция"));EnableActionDrag(b,a);grid.Children.Add(b);
    }
-   if(filtered.Length==0)grid.Children.Add(PaletteAction(Loc.T("Ничего не найдено"),"search",false,null));
+   if(filtered.Length==0&&!showLibrary)grid.Children.Add(PaletteAction(Loc.T("Ничего не найдено"),"search",false,null));
   }
   Button PaletteAction(string label,string icon,bool preview,Action click) {
    var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(27)});row.ColumnDefinitions.Add(new ColumnDefinition());

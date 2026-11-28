@@ -19,10 +19,10 @@ namespace NumDeck {
   }
   Popup choicesPopup;
   void ClosePopup() {if(choicesPopup!=null){choicesPopup.IsOpen=false;choicesPopup=null;}}
-  FrameworkElement ChoiceSurface(IEnumerable<Choice> choices,double width,Action<Button> register=null) {
+  FrameworkElement ChoiceSurface(IEnumerable<Choice> choices,double width,Action<Button> register=null,bool compactLabels=false) {
    var content=new StackPanel {Margin=new Thickness(4)};
    foreach(var c in choices) {
-    var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(24)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(22)});
+    var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(compactLabels?4:24)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(22)});
     if(c.Image!=null)row.Children.Add(ArtGlyph(c.IconName,c.Image,"layers",c.Active?"#A4CCFA":Glyph,15));
     else if(!String.IsNullOrEmpty(c.IconName))row.Children.Add(Icon(c.IconName,c.Active?"#A4CCFA":Glyph,15));
     var label=Text(c.Label,12,Ink,c.Active);Grid.SetColumn(label,1);row.Children.Add(label);
@@ -33,11 +33,11 @@ namespace NumDeck {
    var scroller=new ScrollViewer {MaxHeight=325,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Content=content};
    return new Border {Width=width,BorderBrush=B("#565656"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Background=B("#303030"),Child=scroller};
   }
-  void ShowChoices(Button anchor,IEnumerable<Choice> choices,double width) {
+  void ShowChoices(Button anchor,IEnumerable<Choice> choices,double width,bool compactLabels=false) {
    if(choicesPopup!=null&&choicesPopup.IsOpen&&choicesPopup.PlacementTarget==anchor){ClosePopup();return;}
    ClosePopup();var buttons=new List<Button>();
    var popup=new Popup {Placement=PlacementMode.Bottom,PlacementTarget=anchor,StaysOpen=false,AllowsTransparency=true,VerticalOffset=3};
-   popup.Child=ChoiceSurface(choices,width,b=>buttons.Add(b));
+   popup.Child=ChoiceSurface(choices,width,b=>buttons.Add(b),compactLabels);
    popup.Child.PreviewKeyDown+=(s,e)=>{
     if(e.Key==Key.Escape){ClosePopup();anchor.Focus();e.Handled=true;return;}
     if(e.Key!=Key.Down&&e.Key!=Key.Up)return;

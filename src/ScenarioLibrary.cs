@@ -54,17 +54,20 @@ namespace NumDeck {
   IEnumerable<Step> ExpandSteps(Slot slot) {
    if(slot==null)yield break;
    foreach(var step in slot.Steps) {
+    if(step.Detached)continue;
     if(step.Id!=ScenarioRef){yield return step;continue;}
     var match=FindScenario(step.Value);
     if(match==null||match.Content.Steps.Count==0||match.Content.Steps.Any(x=>x.Id==ScenarioRef)){yield return step;continue;}
-    foreach(var member in match.Content.Steps)yield return member;
+    foreach(var member in match.Content.Steps)if(!member.Detached)yield return member;
    }
   }
   string ScenarioLabel(Step step) {var item=FindScenario(step.Value);return item==null?Loc.T("Сценарий недоступен"):String.IsNullOrWhiteSpace(item.Content.Title)?Loc.T("Без названия"):item.Content.Title;}
-  int ScenarioUsers(SavedScenario item) {return state.Profiles.Sum(p=>p.Slots.Values.Count(k=>k.HoldScenario==item.Id||k.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==item.Id)));}
+  int ScenarioUsers(SavedScenario item) {return state.Profiles.Sum(p=>p.Slots.Values.Count(k=>k.AlternateScenario==item.Id||k.HoldScenario==item.Id||k.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==item.Id)));}
   void ManageScenario(Button button) {
    var scenario=FindScenario(state.ActiveScenario);if(running||scenario==null)return;
    ShowChoices(button,new[]{
+    new Choice(Loc.T("Когда наступит время"),"clock",scenario.ScheduleTime!=null,()=>EditSchedule(scenario)),
+    new Choice(Loc.T("Сохранить"),"save",false,SaveScenarioNow),
     new Choice(Loc.T("Дублировать"),"clipboard",false,()=>{RecordEdit(Loc.T("Дублировать сценарий"));var copy=new SavedScenario(scenario.Content.Title+Loc.T(" (копия)"));copy.Content=scenario.Content.Copy();copy.Content.Title=scenario.Content.Title+Loc.T(" (копия)");state.Scenarios.Add(copy);OpenScenario(copy);}),
     new Choice(Loc.T("Удалить…"),"close",false,()=>{
      if(ScenarioUsers(scenario)>0){Notify(Loc.T("Сценарий используется"),Loc.T("Сначала убери его из назначений клавиш. Другие сценарии не изменятся."));return;}

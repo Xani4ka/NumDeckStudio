@@ -66,8 +66,9 @@ namespace NumDeck {
     Get<Border>("LogonOffer").Visibility=Visibility.Collapsed;
    }catch(Exception){LogonError();}
   }
+  Choice[] SettingsChoices(bool enabled){return new[]{new Choice(Loc.T("Автозапуск при входе"),null,enabled,()=>ApplyLogonChoice(!enabled)),new Choice(Loc.T("Язык"),null,false,ChooseLanguage),new Choice(Loc.T("Настроить NumPad"),null,false,OpenPadWizard)};}
   void OpenLogonSettings(){try{bool enabled=LogonStart.Registered(logonKey);
-   ShowChoices(Get<Button>("AppSettings"),new[]{new Choice(Loc.T("Автозапуск при входе"),null,enabled,()=>ApplyLogonChoice(!enabled)),new Choice(Loc.T("Язык"),"globe",false,ChooseLanguage),new Choice(Loc.T("Настроить NumPad"),"keyboard",false,OpenPadWizard)},220);
+   ShowChoices(Get<Button>("AppSettings"),SettingsChoices(enabled),220,compactLabels:true);
    }catch(Exception){LogonError();}}
   internal void VerifyLogonOffer(string testKey){
    logonKey=testKey;try{
@@ -81,6 +82,7 @@ namespace NumDeck {
    try{ApplyLogonChoice(!LogonStart.Registered(logonKey));}catch(Exception){LogonError();}
   }
   internal void InitializeResident() {
+   StartClock();
    var menu=new DeckTrayMenu(ShowFromSecondLaunch,()=>{RestoreResident();OpenPadWizard();},()=>{if(cancelRun!=null)cancelRun.Cancel();},ToggleLogon,()=>{if(!window.IsEnabled){RestoreResident();return;}exitResident=true;RestoreResident();window.Close();if(window.IsVisible&&!closing&&!closeApproved)exitResident=false;});
    menu.Opening+=(s,e)=>{try{menu.Logon.Checked=LogonStart.Registered(LogonStart.RunKey);menu.Logon.Enabled=true;}catch(UnauthorizedAccessException){menu.Logon.Enabled=false;}catch(System.Security.SecurityException){menu.Logon.Enabled=false;}bool isolated=exclusive!=null&&exclusive.Ready&&!exclusive.Stopping;bool online=isolated||exclusive==null&&!state.ExclusivePad&&rawActive&&padHandle!=IntPtr.Zero;menu.UpdateStatus(Profile.Name,online,isolated?Loc.T("NumPad · только макросы"):online?Loc.T("NumPad подключён"):String.IsNullOrEmpty(state.PadPath)?Loc.T("NumPad не настроен"):Loc.T("NumPad не подключён"),cancelRun!=null);};
    var trayIcon=DeckBrand.IconAt(Forms.SystemInformation.SmallIconSize.Width);
@@ -128,7 +130,7 @@ namespace NumDeck {
    if((flags&1)==0){if(!heldPad.ContainsKey(code))heldPad.Add(code,stamp);return null;}
    uint start;if(!heldPad.TryGetValue(code,out start))return null;heldPad.Remove(code);elapsed=unchecked(stamp-start);return id;
   }
-  async void StartPadSlot(Slot slot,IntPtr target,string key){await Run(slot,target,key);}
+  async void StartPadSlot(Slot slot,IntPtr target,string key,Action success=null){await Run(slot,target,key,false,success);}
   internal void VerifyResidentPad() {
    var before=state.Copy();var pad=new IntPtr(45);var other=new IntPtr(52);
    try {

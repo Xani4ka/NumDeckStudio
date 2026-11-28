@@ -79,6 +79,20 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="ProfileButton" TargetType="Button" BasedOn="{StaticResource Control}">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid><Border x:Name="Body" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"/>
+     <Border x:Name="Tint" CornerRadius="6" Background="White" Opacity="0" IsHitTestVisible="False"/>
+     <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     <Border x:Name="FocusRing" CornerRadius="6" BorderThickness="2" IsHitTestVisible="False"/>
+    </Grid><ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Opacity" Value=".07"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tint" Property="Background" Value="Black"/><Setter TargetName="Tint" Property="Opacity" Value=".18"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="#4C9AFF"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".36"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="ActionRow" TargetType="Button">
    <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Background" Value="Transparent"/>
    <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -179,10 +193,9 @@
  
   </Grid>
   <Border x:Name="JournalDrawer" Grid.Row="1" Visibility="Collapsed" Background="#2B2B2B" Padding="10,5">
-   <DockPanel><Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" x:Name="JournalOff" Content="Выключить журнал" Height="23" Padding="8,0"/>
    <Grid><TextBlock x:Name="JournalEmpty" Text="Журнал включён. Запусти действие или симуляцию." Foreground="#B0B0B0" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center"/>
     <ScrollViewer x:Name="JournalScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsControl x:Name="JournalEntries"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" Foreground="#EEEEEE" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
-   </Grid></DockPanel>
+   </Grid>
   </Border>
   <Border x:Name="LogonOffer" Grid.Row="2" Visibility="Collapsed" Background="#2B2B2B" BorderBrush="#444444" BorderThickness="0,1,0,0" Padding="12,6">
    <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

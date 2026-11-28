@@ -51,7 +51,7 @@ namespace NumDeck {
     knownProfiles.Add(Profile.Name);
     foreach(var action in Catalog.Actions){
      var sample=action.Make();switch(sample.Id){
-      case "app":case "consoleexe":sample.Value=Path.Combine(Environment.SystemDirectory,"cmd.exe");break;
+      case OpenOrShow:case "app":case "consoleexe":sample.Value=Path.Combine(Environment.SystemDirectory,"cmd.exe");break;
       case "file":sample.Value=text;break;case "folder":case "mkdir":sample.Value=folder;break;
       case "web":sample.Value="https://example.com/";break;case "scriptfile":sample.Value=batch;break;
       case "createtext":sample.Value=Path.Combine(folder,"new.txt");break;case "profile":sample.Value=Profile.Name;break;

@@ -68,7 +68,7 @@ namespace NumDeck {
    Get<Button>("RenameProfile").Click+=(s,e)=>EditProfile(false);
    Get<Button>("Simulate").Click+=(s,e)=>Simulate();
    Get<Button>("RemoveSingle").Content=Icon("close",Glyph,16);
-   Get<Button>("RemoveSingle").Click+=(s,e)=>{var slot=Current;if(running||slot==null)return;int index=mode==WorkspaceMode.Canvas?slot.Steps.IndexOf(canvasSelection):slot.Steps.Count==0?-1:Math.Min(inspectorStep,slot.Steps.Count-1);if(index>=0)RemoveStep(slot,index);};
+   Get<Button>("RemoveSingle").Click+=(s,e)=>{var slot=Current;if(running||slot==null)return;int index=mode==WorkspaceMode.Canvas?slot.Steps.IndexOf(canvasSelection):slot.Steps.Count==0?-1:Math.Min(inspectorStep,slot.Steps.Count-1);if(index>=0){if(mode==WorkspaceMode.Canvas)BlockCommand(Key.Delete);else RemoveStep(slot,index);}};
    Get<Button>("RunAction").Click+=async (s,e)=>{if(cancelRun!=null)cancelRun.Cancel();else await Run();};
    Get<Grid>("BoardHost").SizeChanged+=(s,e)=>ResizeBoard();
    Get<Grid>("Workspace").SizeChanged+=(s,e)=>{bool tight=e.NewSize.Height<640;Get<RowDefinition>("BoardToolbarRow").Height=new GridLength(tight?64:80);Get<RowDefinition>("BoardHintRow").Height=new GridLength(tight?0:24);};
@@ -80,7 +80,7 @@ namespace NumDeck {
    Get<Button>("AppSettings").Click+=(s,e)=>OpenLogonSettings();
    Get<Button>("EnableLogon").Click+=(s,e)=>ApplyLogonChoice(true);
    Get<Button>("DeclineLogon").Click+=(s,e)=>ApplyLogonChoice(null);
-   InitializeJournal();InitializeWorkspace();InitializeHistory();DrawAll();DrawCatalog();
+   InitializeJournal();InitializeWorkspace();InitializeHistory();InitCanvasCommands();DrawAll();DrawCatalog();
   }
   public Window Window {get {return window;}}
   Brush B(string value) {
@@ -154,6 +154,7 @@ namespace NumDeck {
   }
   string SlotLabel(Slot slot) {
    if(slot==null)return "";
+   if(slot.AlternateScenario!=null&&slot.Steps.Count>0)return (slot.AlternateNext?"B: "+ScenarioLabel(new Step(ScenarioRef,slot.AlternateScenario)):"A: "+(!String.IsNullOrWhiteSpace(slot.Title)?slot.Title:Describe(slot.Steps[0])));
    if(slot.Steps.Count==0&&slot.HoldScenario!=null&&String.IsNullOrWhiteSpace(slot.Title))return Loc.T("Удержание")+": "+ScenarioLabel(new Step(ScenarioRef,slot.HoldScenario));
    if(slot.Steps.Count==0)return !String.IsNullOrEmpty(slot.Title)?slot.Title:slot.Icon!=null||slot.Image!=null?Loc.T("Значок"):"";
    if(!String.IsNullOrWhiteSpace(slot.Title))return slot.Title;
@@ -199,31 +200,35 @@ namespace NumDeck {
   Button SidebarRow(FrameworkElement content,Action click,double height,Thickness padding) {
    var b=Btn(content,click);b.Style=(Style)window.FindResource("ActionRow");b.Height=height;b.Padding=padding;return b;
   }
+  static string CategoryIcon(string id){return id==Loc.T("Мои сценарии")?"library-shelf":id==Loc.T("Сценарии")?"steps-list":id==Loc.T("Логика")?"fork":id==Loc.T("Код и команды")?"terminal":id==Loc.T("Окна и система")?"monitor":id==Loc.T("Браузер")?"globe":id==Loc.T("Медиа")?"music":id==Loc.T("Ввод")?"keyboard":id==Loc.T("Буфер и файлы")?"clipboard":"launch";}
   void DrawCatalog() {
    var list=Get<StackPanel>("ActionList");list.Children.Clear();
    var filter=Get<TextBox>("ActionSearch").Text.Trim();bool search=filter.Length>0;
    var items=Catalog.Actions.Where(a=>(a.Name+" "+a.Group+" "+a.Hint).IndexOf(filter,StringComparison.CurrentCultureIgnoreCase)>=0).ToList();
    Get<TextBlock>("CatalogCount").Text=items.Count+" / "+Catalog.Actions.Length+Loc.T(" действий");
    if(!VerticalCatalog){DrawPalette(items,search);return;}
-   if(items.Count==0){var empty=Wrap(Loc.T("Ничего не найдено"));empty.Margin=new Thickness(16,12,16,12);list.Children.Add(empty);}
-   foreach(var group in items.GroupBy(a=>a.Group)) {
-    string id=group.Key;bool expanded=search||expandedGroups.Contains(id);
+   string library=Loc.T("Мои сценарии");bool showLibrary=!search||(library+" "+Loc.T("Библиотека сценариев")).IndexOf(filter,StringComparison.CurrentCultureIgnoreCase)>=0;
+   if(items.Count==0&&!showLibrary){var empty=Wrap(Loc.T("Ничего не найдено"));empty.Margin=new Thickness(16,12,16,12);list.Children.Add(empty);}
+   var byGroup=items.ToLookup(a=>a.Group);
+   foreach(string id in byGroup.Select(g=>g.Key).Concat(showLibrary?new[]{library}:new string[0])) {
+    var group=byGroup[id];bool personal=id==library;bool expanded=search||expandedGroups.Contains(id);
     var header=new Grid();header.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(18)});header.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(32)});header.ColumnDefinitions.Add(new ColumnDefinition());
     var arrow=Icon("down",Dim,16);
     arrow.RenderTransformOrigin=new Point(.5,.5);var rotation=new RotateTransform(expanded?0:-90);arrow.RenderTransform=rotation;
     header.Children.Add(arrow);
-    string groupIcon=id==Loc.T("Запуск")?"launch":id==Loc.T("Ввод")?"keyboard":id==Loc.T("Медиа")?"music":id==Loc.T("Сценарии")?"layers":id==Loc.T("Браузер")?"globe":id==Loc.T("Окна и система")?"grid":id==Loc.T("Код и команды")?"keyboard":id==Loc.T("Буфер и файлы")?"clipboard":"cast";
+    string groupIcon=CategoryIcon(id);
     var glyph=Icon(groupIcon,Glyph,22);Grid.SetColumn(glyph,1);header.Children.Add(glyph);
     var groupTitle=new StackPanel{VerticalAlignment=VerticalAlignment.Center};groupTitle.Children.Add(Text(id,13,Ink,true));
-    if(group.All(a=>!a.Real))groupTitle.Children.Add(Text(Loc.T("◇  Только симуляция"),10,Dim));Grid.SetColumn(groupTitle,2);header.Children.Add(groupTitle);
+    if(!personal&&group.All(a=>!a.Real))groupTitle.Children.Add(Text(Loc.T("◇  Только симуляция"),10,Dim));Grid.SetColumn(groupTitle,2);header.Children.Add(groupTitle);
     var rows=new StackPanel{ClipToBounds=true,Tag=id};
     var b=SidebarRow(header,null,42,new Thickness(10,0,12,0));b.Background=B("#292929");
     Action label=()=>AutomationProperties.SetName(b,id+(expanded?Loc.T(", раскрыто"):Loc.T(", свёрнуто")));label();
     list.Children.Add(new Border {Child=b,BorderThickness=new Thickness(0,0,0,1),BorderBrush=B("#222222")});list.Children.Add(rows);
     Action fill=()=>{if(rows.Children.Count>0)return;
+    if(personal){var row=SidebarRow(IconLabel("library-shelf",Glyph,Loc.T("Библиотека сценариев")),OpenPersonalLibrary,32,new Thickness(31,0,12,0));rows.Children.Add(row);return;}
     foreach(var a in group) {
      var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(26)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(16)});
-     row.Children.Add(Icon(a.Icon,Glyph,17));var name=Text(a.Name,12);Grid.SetColumn(name,1);row.Children.Add(name);
+     row.Children.Add(Icon(a.Icon,Glyph,19));var name=Text(a.Name,12);Grid.SetColumn(name,1);row.Children.Add(name);
      if(!a.Real){var mark=Text("◇",12,Dim);Grid.SetColumn(mark,2);row.Children.Add(mark);}
      var action=SidebarRow(row,()=>AddStep(a),32,new Thickness(31,0,12,0));
      AutomationProperties.SetName(action,Loc.T("Добавить: ")+a.Name);action.ToolTip=a.Name+(a.Real?Loc.T(" · добавить на выбранную клавишу"):Loc.T(" · пока только симуляция"));
@@ -236,21 +241,25 @@ namespace NumDeck {
      Transition(rotation,RotateTransform.AngleProperty,rotation.Angle,expanded?0:-90,b.IsVisible,145);
     };
    }
-   if(!search)list.Children.Add(CustomActionsButton());
+
   }
-  Button CustomActionsButton(){var b=PaletteAction(Loc.T("Мои действия"),"layers",false,()=>{if(!running)BrowseScenarios(mode==WorkspaceMode.Keys);});b.ToolTip=Loc.T("Библиотека сценариев");return b;}
-  void AddStep(ActionDef a,Point? position=null,int? at=null) {
+  void OpenPersonalLibrary(){if(!running)BrowseScenarios(mode==WorkspaceMode.Keys);}
+  void AddStep(ActionDef a,Point? position=null,int? at=null,bool addElse=false) {
    if(running)return;
    var slot=Current;
    if(slot==null&&mode==WorkspaceMode.Canvas){status.Text=Loc.T("Сначала создай или открой сценарий.");return;}
-   if(slot!=null&&slot.Steps.Count>=24){status.Text=mode==WorkspaceMode.Canvas?Loc.T("До 24 шагов в сценарии."):Loc.T("До 24 шагов на клавишу.");return;}
+   bool fork=mode==WorkspaceMode.Canvas&&BlockLogic.IsCondition(a.Id);
+   if(slot!=null&&slot.Steps.Count+(fork?3:1)+(addElse?1:0)>24){status.Text=mode==WorkspaceMode.Canvas?Loc.T("До 24 шагов в сценарии."):Loc.T("До 24 шагов на клавишу.");return;}
    RecordEdit(Loc.T("Добавить «")+a.Name+Loc.T("»"));
    if(slot==null)Profile.Slots[selected]=slot=new Slot();
    var step=a.Make();if(step.Id=="profile")step.Value=Loc.ResolveDefaultProfile(step.Value,state.Profiles,Profile.Name);
-   if(mode==WorkspaceMode.Canvas&&(position.HasValue||slot.Steps.Any(x=>x.CanvasX.HasValue||x.CanvasY.HasValue))) {
+   if(mode==WorkspaceMode.Canvas&&!fork&&branches==null&&(position.HasValue||slot.Steps.Any(x=>x.CanvasX.HasValue||x.CanvasY.HasValue))) {
     PinPositions(slot);PlaceNewStep(slot,step,position??DefaultStepPosition(slot.Steps.Count));
    }
-   int index=at.HasValue?Math.Max(0,Math.Min(slot.Steps.Count,at.Value)):slot.Steps.Count;slot.Steps.Insert(index,step);
+   int index=at.HasValue?Math.Max(0,Math.Min(slot.Steps.Count,at.Value)):slot.Steps.Count;if(!at.HasValue&&!position.HasValue&&mode==WorkspaceMode.Canvas&&branches!=null&&canvasSelection!=null&&(BlockLogic.IsCondition(canvasSelection.Id)||canvasSelection.Id==BlockLogic.Else||slot.Steps.IndexOf(canvasSelection)<slot.Steps.Count-1))index=slot.Steps.IndexOf(canvasSelection)+1;
+   if(addElse)slot.Steps.Insert(index++,new Step(BlockLogic.Else,""));
+   slot.Steps.Insert(index,step);
+   if(fork){slot.Steps.Insert(index+1,new Step(BlockLogic.Else,""));slot.Steps.Insert(index+2,new Step(BlockLogic.End,""));}
    inspectorSlot=slot;inspectorStep=index;
    Changed();PaintKeys();
    if(mode==WorkspaceMode.Canvas){canvasSlot=slot;canvasSelection=step;DrawCanvas();}
@@ -261,6 +270,10 @@ namespace NumDeck {
   void DrawInspector() {
    var pane=Get<StackPanel>("Inspector");pane.Children.Clear();
    var summary=Get<StackPanel>("InspectorSummary");summary.Children.Clear();
+   bool scenario=mode==WorkspaceMode.Canvas;
+   var scroller=Get<ScrollViewer>("InspectorScroll");Grid.SetColumn(scroller,scenario?0:1);Grid.SetColumnSpan(scroller,scenario?2:1);Grid.SetRow(scroller,!scenario&&narrowInspector?1:0);Grid.SetRowSpan(scroller,scenario?2:1);
+   Get<StackPanel>("InspectorSummaryWrap").Visibility=scenario?Visibility.Collapsed:Visibility.Visible;
+   double inset=narrowInspector?12:24;scroller.Margin=new Thickness(scenario?inset:narrowInspector?12:0,0,0,0);
    var k=keys.First(x=>x.Id==selected);var slot=Current;bool action=slot!=null&&slot.Steps.Count>0;
    if(inspectorSlot!=slot){inspectorSlot=slot;inspectorStep=0;}
    if(action)inspectorStep=Math.Min(inspectorStep,slot.Steps.Count-1);
@@ -268,10 +281,10 @@ namespace NumDeck {
    int stepIndex=canvasIndex>=0?canvasIndex:inspectorStep;
    var first=action?Catalog.Find(slot.Steps[stepIndex].Id):null;
    Get<TextBlock>("InspectorHeading").Text=mode==WorkspaceMode.Canvas?Loc.T("Параметры сценария"):Loc.T("Клавиша ")+k.Label+Loc.T("  /  Настройка");
-   var delete=Get<Button>("RemoveSingle");delete.Visibility=action?Visibility.Visible:Visibility.Collapsed;delete.IsEnabled=!running;
+   var delete=Get<Button>("RemoveSingle");delete.Visibility=action&&mode==WorkspaceMode.Canvas?Visibility.Visible:Visibility.Collapsed;delete.IsEnabled=!running&&(mode!=WorkspaceMode.Canvas||allBlocks||branches==null||canvasSelection==null||!Marker(canvasSelection));
    Get<Button>("Simulate").IsEnabled=action&&!running;
    var steps=ExpandSteps(slot).ToList();
-   var run=Get<Button>("RunAction");run.Content=running?Loc.T("Стоп"):Loc.T("Выполнить…");run.IsEnabled=running||action&&steps.All(IsRunnableStep);
+   var run=Get<Button>("RunAction");run.Content=running?Loc.T("Стоп"):Loc.T("Выполнить…");run.IsEnabled=running||action&&steps.Count>0&&steps.All(IsRunnableStep);
    RefreshHistory();
    var caption=Get<TextBlock>("TestCaption");caption.Text=running?Loc.T("Выполняется…"):action&&!run.IsEnabled?Loc.T("Только симуляция"):action&&steps.Any(s=>Catalog.SendsKeys(s.Id))?Loc.T("Ввод в другое окно"):"";
    caption.Visibility=caption.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
@@ -284,27 +297,24 @@ namespace NumDeck {
    if(mode==WorkspaceMode.Keys&&slot!=null&&slot.HoldScenario!=null){
     var hold=Btn(IconLabel("clock",Glyph,Loc.T("Удержание")+": "+ScenarioLabel(new Step(ScenarioRef,slot.HoldScenario))+" · "+HoldThreshold(slot)+" "+Loc.T("мс")),()=>EditHold(selected));hold.IsEnabled=!running;hold.HorizontalAlignment=HorizontalAlignment.Left;hold.Margin=new Thickness(0,0,0,5);pane.Children.Add(hold);
    }
+   if(scenario&&caption.Text.Length>0)pane.Children.Add(Wrap(caption.Text,11,Dim));
    if(!action) {
     pane.Children.Add(Text(mode==WorkspaceMode.Canvas?slot==null?Loc.T("Нет открытого сценария"):Loc.T("Добавь первый шаг"):slot!=null&&slot.HoldScenario!=null?Loc.T("Короткое нажатие не назначено"):Loc.T("Нет назначения"),13,Ink,true));
     var help=Wrap(mode==WorkspaceMode.Canvas?Loc.T("Действия можно перетаскивать на рабочее поле."):Loc.T("Выбери действие справа или перетащи его на клавишу."));help.Margin=new Thickness(0,4,0,12);pane.Children.Add(help);
     var templates=Btn(IconLabel("list",Glyph,mode==WorkspaceMode.Canvas?Loc.T("Мои сценарии"):Loc.T("Добавить сценарий")),()=>BrowseScenarios(mode==WorkspaceMode.Keys));templates.HorizontalAlignment=HorizontalAlignment.Left;templates.Height=28;templates.Padding=new Thickness(8,0,8,0);pane.Children.Add(templates);
    }
    if(slot!=null) {
-    var field=Text(mode==WorkspaceMode.Canvas?Loc.T("Название"):Loc.T("Подпись"),11,Dim);field.Margin=new Thickness(0,6,0,2);summary.Children.Add(field);
-    var name=new TextBox {Text=slot.Title??"",Height=28,MaxLength=mode==WorkspaceMode.Canvas?80:40,IsEnabled=!running};AutomationProperties.SetName(name,mode==WorkspaceMode.Canvas?Loc.T("Название сценария"):Loc.T("Подпись на плитке"));summary.Children.Add(name);
+    var field=Text(mode==WorkspaceMode.Canvas?Loc.T("Название"):Loc.T("Подпись"),11,Dim);field.Margin=new Thickness(0,6,0,2);if(!scenario)summary.Children.Add(field);
+    var name=new TextBox {Text=slot.Title??"",Height=28,MaxLength=mode==WorkspaceMode.Canvas?80:40,IsEnabled=!running};AutomationProperties.SetName(name,mode==WorkspaceMode.Canvas?Loc.T("Название сценария"):Loc.T("Подпись на плитке"));if(scenario){var row=EditField(Loc.T("Название"),name,null);row.Margin=new Thickness(13,0,13,8);pane.Children.Insert(0,row);}else summary.Children.Add(name);
     TrackTextEdit(name);name.TextChanged+=(s,e)=>{RecordEdit(mode==WorkspaceMode.Canvas?Loc.T("Название сценария"):Loc.T("Подпись клавиши"),name);slot.Title=name.Text;Changed();PaintKeys();preview.Child=TileContent(k,slot,80,68);if(mode==WorkspaceMode.Canvas){canvasTitle.Text=String.IsNullOrWhiteSpace(slot.Title)?Loc.T("Без названия"):slot.Title;canvasTitle.ToolTip=canvasTitle.Text;}};
    }
    if(action) {
-    if(canvasIndex<0&&slot.Steps.Count>1) {
-     var rail=new WrapPanel {Margin=new Thickness(0,0,0,8)};pane.Children.Add(rail);
-     for(int i=0;i<slot.Steps.Count;i++) {int target=i;var def=Catalog.Find(slot.Steps[i].Id);var btn=Btn(Text((i+1).ToString("00")+"  "+(def==null?"?":def.Name),11,i==stepIndex?Ink:Dim,true),()=>{if(inspectorStep==target)return;inspectorStep=target;DrawInspector();FadeIn(Get<StackPanel>("Inspector"));});
-      btn.ToolTip=def==null?null:def.Name;btn.MaxWidth=208;btn.Height=27;btn.IsEnabled=!running;btn.Padding=new Thickness(7,0,7,0);btn.Margin=new Thickness(0,0,5,4);btn.Background=B(i==stepIndex?"#364354":"#303030");btn.BorderBrush=B(i==stepIndex?"#6482A0":"#434343");rail.Children.Add(btn);}
-    }
+    if(mode==WorkspaceMode.Keys)TileChain(pane,slot,stepIndex);else {
     var section=new StackPanel {Margin=new Thickness(0,0,0,2)};
-    var title=Text(first==null?Loc.T("Неизвестное действие"):first.Name,14,Ink,true);title.Margin=new Thickness(0,0,0,6);section.Children.Add(title);
+    var title=Text(first==null?Loc.T("Неизвестное действие"):first.Name,14,Ink,true);title.Margin=new Thickness(0,0,0,6);if(slot.Steps.Count>1){var header=new WrapPanel();title.VerticalAlignment=VerticalAlignment.Center;title.Margin=new Thickness(0,0,12,0);header.Children.Add(title);header.Children.Add(StepOrder(slot,stepIndex));section.Children.Add(header);}else section.Children.Add(title);
     section.Children.Add(StepEditor(slot,stepIndex,true));
-    pane.Children.Add(Card(section,"#303030","#414141",12));
-    if(mode==WorkspaceMode.Keys){var link=Btn(IconLabel("layers",Glyph,Loc.T("Добавить сценарий…")),()=>BrowseScenarios(true));link.Height=28;link.IsEnabled=!running;link.HorizontalAlignment=HorizontalAlignment.Left;link.Margin=new Thickness(0,7,0,0);pane.Children.Add(link);}
+    pane.Children.Add(Card(section,"#303030","#414141",12));}
+    if(mode==WorkspaceMode.Keys){var link=Btn(IconLabel("layers",Glyph,Loc.T("Добавить сценарий…")),()=>BrowseScenarios(true));link.MinHeight=28;link.Padding=new Thickness(8,2,8,2);link.IsEnabled=!running;link.HorizontalAlignment=HorizontalAlignment.Left;link.Margin=new Thickness(0,7,0,0);pane.Children.Add(link);}
    }
 
   }
@@ -314,13 +324,19 @@ namespace NumDeck {
    if(slot.Steps.Count>1&&!singleView) {
    var commands=new StackPanel {Orientation=Orientation.Horizontal};DockPanel.SetDock(commands,Dock.Right);
    if(slot.Steps.Count>1) {
-    var up=SmallButton(Icon("up",Glyph,15),Loc.T("Выше"),()=>Move(slot,i,i-1));up.IsEnabled=!running&&i>0;commands.Children.Add(up);
-    var down=SmallButton(Icon("down",Glyph,15),Loc.T("Ниже"),()=>Move(slot,i,i+1));down.IsEnabled=!running&&i+1<slot.Steps.Count;commands.Children.Add(down);
+    var up=SmallButton(Icon("up",Glyph,15),Loc.T("Выше"),()=>Move(slot,i,i-1));up.IsEnabled=!running&&CanShift(slot,i,i-1);commands.Children.Add(up);
+    var down=SmallButton(Icon("down",Glyph,15),Loc.T("Ниже"),()=>Move(slot,i,i+1));down.IsEnabled=!running&&CanShift(slot,i,i+1);commands.Children.Add(down);
    }
    var remove=SmallButton(Icon("close",Glyph,14),Loc.T("Убрать шаг"),()=>RemoveStep(slot,i));remove.IsEnabled=!running;commands.Children.Add(remove);bar.Children.Add(commands);
    bar.Children.Add(Text((i+1)+". "+(def==null?Loc.T("Неизвестный шаг"):def.Name),11,Ink,true));body.Children.Add(bar);
    }
-   if(singleView&&slot.Steps.Count>1) {var order=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,5)};order.Children.Add(Text(Loc.T("Шаг ")+(i+1)+Loc.T(" из ")+slot.Steps.Count,11,Dim));var up=SmallButton(Icon("up",Glyph,15),Loc.T("Выше"),()=>Move(slot,i,i-1));up.IsEnabled=!running&&i>0;order.Children.Add(up);var down=SmallButton(Icon("down",Glyph,15),Loc.T("Ниже"),()=>Move(slot,i,i+1));down.IsEnabled=!running&&i+1<slot.Steps.Count;order.Children.Add(down);body.Children.Add(order);}
+   WrapPanel actions=null;
+   if(mode==WorkspaceMode.Canvas){actions=new WrapPanel {Margin=new Thickness(0,8,0,0)};
+    if(branches!=null&&BlockLogic.IsCondition(step.Id)){Button route=null;route=FieldButton(Loc.T("Добавить маршрут"),()=>ShowChoices(route,Catalog.Actions.Where(x=>BlockLogic.IsCondition(x.Id)).Select(x=>new Choice(x.Name,x.Icon,false,()=>AddRoute(step,x))),235));actions.Children.Add(route);}
+    var pause=FieldButton(Loc.T("Добавить задержку"),()=>AddStep(Catalog.Find("delay"),null,i+1));actions.Children.Add(pause);
+   }
+   if(mode==WorkspaceMode.Canvas&&!Marker(step)&&!BlockLogic.IsCondition(step.Id))actions.Children.Add(FieldButton(step.Detached?Loc.T("Подключить блок"):Loc.T("Отсоединить блок"),()=>ToggleBlock(step)));
+
    if(def!=null&&!def.Real) {var demo=Text(Loc.T("◇  Только симуляция"),10,Dim);demo.Margin=new Thickness(0,2,0,0);body.Children.Add(demo);}
    string shortcut;
    if(Catalog.PresetKeys.TryGetValue(step.Id??"",out shortcut)) {
@@ -329,10 +345,12 @@ namespace NumDeck {
     info.Margin=new Thickness(0,4,0,0);body.Children.Add(info);
    }
    if(step.Id==ScenarioRef) {
-    var target=FindScenario(step.Value);body.Children.Add(Wrap(ScenarioLabel(step),13,Ink));
-    if(target!=null){var edit=Btn(Loc.T("Открыть сценарий"),()=>OpenScenario(target));edit.Height=28;edit.HorizontalAlignment=HorizontalAlignment.Left;edit.Margin=new Thickness(0,5,0,0);body.Children.Add(edit);}
+    var target=FindScenario(step.Value);var assignment=new WrapPanel {Margin=new Thickness(0,6,0,0)};var label=Wrap(ScenarioLabel(step),13,Ink);label.VerticalAlignment=VerticalAlignment.Center;label.Margin=new Thickness(0,0,12,0);assignment.Children.Add(label);
+    if(target!=null){var edit=Btn(Loc.T("Открыть сценарий"),()=>OpenScenario(target));edit.MinHeight=28;edit.Padding=new Thickness(8,2,8,2);assignment.Children.Add(edit);}body.Children.Add(assignment);
    }
-   if(CommandActions.IsCommand(step.Id)) body.Children.Add(CommandEditor(step,def));
+   if(step.Id=="delay")body.Children.Add(DelayEditor(step));
+   else if(AppWindow.TargetStep(step.Id)){body.Children.Add(TargetEditor(step));if(step.Id==WaitWindow){var label=Loc.T("Тайм-аут: от 1 до 120 секунд.");body.Children.Add(EditField(label,NewField(label,step.Timeout??"10",v=>step.Timeout=v),null));}}
+   else if(CommandActions.IsCommand(step.Id)) body.Children.Add(CommandEditor(step,def));
    else if(UtilityActions.IsUtility(step.Id)) body.Children.Add(UtilityEditor(step,def));
    else if(def!=null && def.Hint.Length>0) {
     if(step.Id=="builtin"||step.Id=="settings"||step.Id=="profile") {
@@ -349,6 +367,7 @@ namespace NumDeck {
      if(step.Id=="hotkey")input.MaxLength=8192;
      Button accessory=null;
      switch(step.Id) {
+      case OpenOrShow:accessory=FieldButton(Loc.T("Обзор"),()=>PickPath(input,false,true));break;
       case "app": case "file":
        accessory=FieldButton(Loc.T("Обзор"),()=>PickPath(input,false,step.Id=="app",shortcutsAllowed:step.Id=="app"));break;
       case "folder": accessory=FieldButton(Loc.T("Обзор"),()=>PickPath(input,true));break;
@@ -373,9 +392,11 @@ namespace NumDeck {
      body.Children.Add(EditField(Loc.T("Рабочая папка"),folder,FieldButton(Loc.T("Обзор"),()=>PickPath(folder,true))));
     }
    }
+   if(actions!=null){foreach(FrameworkElement control in actions.Children)control.Margin=new Thickness(0,0,8,4);body.Children.Add(actions);}
    if(slot.Steps.Count==1||singleView)return body;
    return new Border {Child=body,BorderBrush=B(Line),BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(0,0,0,8),Margin=new Thickness(0,0,0,8)};
   }
+  StackPanel StepOrder(Slot slot,int i){var order=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};order.Children.Add(Text(Loc.T("Шаг ")+(i+1)+Loc.T(" из ")+slot.Steps.Count,11,Dim));var up=SmallButton(Icon("up",Glyph,15),Loc.T("Выше"),()=>Move(slot,i,i-1));up.IsEnabled=!running&&CanShift(slot,i,i-1);order.Children.Add(up);var down=SmallButton(Icon("down",Glyph,15),Loc.T("Ниже"),()=>Move(slot,i,i+1));down.IsEnabled=!running&&CanShift(slot,i,i+1);order.Children.Add(down);return order;}
   TextBox NewField(string title,string value,Action<string> update,bool multiline=false) {
    var box=new TextBox {Text=value??"",Height=multiline?64:28,IsEnabled=!running,FontSize=12,MaxLength=4096,AcceptsReturn=multiline,TextWrapping=multiline?TextWrapping.Wrap:TextWrapping.NoWrap,ToolTip=title};
    if(multiline)box.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
@@ -394,6 +415,7 @@ namespace NumDeck {
     field.RowDefinitions.Add(new RowDefinition {Height=new GridLength(19)});field.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
     Grid.SetColumn(label,1);Grid.SetColumnSpan(label,2);Grid.SetRow(input,1);if(accessory!=null)Grid.SetRow(accessory,1);
    }
+   if(mode==WorkspaceMode.Canvas){var host=new Grid();host.ColumnDefinitions.Add(new ColumnDefinition{MaxWidth=720});host.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});host.Children.Add(field);return host;}
    return field;
   }
   Button FieldButton(string name,Action action) {
@@ -405,7 +427,9 @@ namespace NumDeck {
   }
   void Move(Slot slot,int from,int to) {
    if(running||from==to||from<0||from>=slot.Steps.Count||to<0||to>=slot.Steps.Count)return;
+   if(!CanShift(slot,from,to))return;
    RecordEdit(Loc.T("Изменить порядок шагов"));
+   if(mode==WorkspaceMode.Canvas&&branches!=null){var list=slot.Steps;int count=GroupSize(list,from);var group=list.GetRange(from,count);list.RemoveRange(from,count);list.InsertRange(Math.Min(to,list.Count),group);CanvasEditDone(group[0]);return;}
    if(mode==WorkspaceMode.Canvas)PinPositions(slot);
    var moving=slot.Steps[from];slot.Steps.RemoveAt(from);slot.Steps.Insert(to,moving);inspectorStep=to;Changed();PaintKeys();if(mode==WorkspaceMode.Canvas)DrawCanvas();DrawInspector();
   }
@@ -477,24 +501,35 @@ namespace NumDeck {
    dialog.ShowDialog();
   }
   string Describe(Step step) {
+   if(step.Id=="delay")return Catalog.Find(step.Id).Name+": "+DelayUnits.Label(step);
    if(step.Id==ScenarioRef)return ScenarioLabel(step)+Loc.T(": нет исполняемых шагов");
    var def=Catalog.Find(step.Id);var text=Loc.ValueLabel(step.Id,step.Value)??"";
    text=text.Replace('\r',' ').Replace('\n',' ');
    string shortcut;if(text.Length==0&&Catalog.PresetKeys.TryGetValue(step.Id??"",out shortcut))text=shortcut;
    if(text.Length>88)text=text.Substring(0,85)+"…";
-   return (def==null?Loc.T("Неизвестный шаг"):def.Name)+(text.Length==0?"":": "+text)+(step.Id=="delay"?Loc.T(" мс"):"")+(step.Id=="app"&&!String.IsNullOrWhiteSpace(step.Arguments)?Loc.T(" · аргументы: ")+ShortDescription(step.Arguments):"");
+   return (def==null?Loc.T("Неизвестный шаг"):def.Name)+(text.Length==0?"":": "+text)+(step.Id=="app"&&!String.IsNullOrWhiteSpace(step.Arguments)?Loc.T(" · аргументы: ")+ShortDescription(step.Arguments):"");
   }
   internal void Simulate() {
    var slot=Current;if(running||slot==null||slot.Steps.Count==0)return;
    LogLine(Loc.T("Симуляция · системных действий нет"));
-   var steps=ExpandSteps(slot).ToList();if(journalEnabled)for(int i=0;i<steps.Count;i++)LogLine((i+1).ToString("00")+"  "+Describe(steps[i]));
+   var steps=ExpandSteps(slot).ToList();BlockLogic.Plan plan;string error=LogicError(slot,steps,out plan);if(error!=null){status.Text=error;return;}
+   int count=0;try{foreach(int i in BlockLogic.Selected(steps,plan,BlockLogic.Running,()=>DateTime.Now)){count++;if(journalEnabled)LogLine((i+1).ToString("00")+"  "+Describe(steps[i]));}}catch(Exception ex){status.Text=Loc.T("Ошибка: ")+ex.Message;return;}
    DrawInspector();
-   status.Text=Loc.T("Симуляция: ")+steps.Count+Loc.T(" шаг(а), ничего не запущено.");
+   status.Text=Loc.T("Симуляция: ")+count+Loc.T(" шаг(а), ничего не запущено.");
+  }
+  string LogicError(Slot slot,List<Step> steps,out BlockLogic.Plan plan){
+   plan=null;
+   // References have their own scope; a broken scenario must not consume a caller’s end block.
+   if(!slot.Steps.Any(s=>s.Id==ScenarioRef))return BlockLogic.Compile(steps,out plan);
+   var error=BlockLogic.Validate(slot.Steps);if(error!=null)return error;
+   var checkedRefs=new HashSet<string>(StringComparer.Ordinal);
+   foreach(var s in slot.Steps.Where(x=>x.Id==ScenarioRef&&checkedRefs.Add(x.Value))){var item=FindScenario(s.Value);if(item!=null){error=BlockLogic.Validate(item.Content.Steps);if(error!=null)return ScenarioLabel(s)+": "+error;}}
+   return BlockLogic.Compile(steps,out plan);
   }
   static string ShortDescription(string text) {return text.Length<=88?text:text.Substring(0,85)+"…";}
   static bool IsRunnableStep(Step step) {var action=Catalog.Find(step.Id);return action!=null&&action.Real&&step.Id!=ScenarioRef;}
-  async Task Run(Slot padSlot=null,IntPtr padTarget=default(IntPtr),string padLabel=null) {
-   bool physical=padSlot!=null;var slot=padSlot??Current;if(closing||running||slot==null||slot.Steps.Count==0)return;
+  async Task Run(Slot padSlot=null,IntPtr padTarget=default(IntPtr),string padLabel=null,bool scheduled=false,Action success=null) {
+   bool physical=padSlot!=null&&!scheduled;var slot=padSlot??Current;if(closing||running||slot==null||slot.Steps.Count==0)return;
    var steps=ExpandSteps(slot).Select(s=>s.Copy()).ToList();
    // Only a physical single-modifier binding may target the main editor itself.
    // Never retarget to a previous foreground window or send text into NumDeck dialogs.
@@ -502,10 +537,10 @@ namespace NumDeck {
    bool localModifier=CanTapModifierInEditor(steps,padTarget,editorTarget);
    var profileNames=new HashSet<string>(state.Profiles.Select(p=>p.Name),StringComparer.OrdinalIgnoreCase);
    running=true;cancelRun=new CancellationTokenSource();var token=cancelRun.Token;
-   int done=0;IntPtr target=physical?padTarget:IntPtr.Zero;
+   int done=0,currentIndex=0;IntPtr target=physical?padTarget:IntPtr.Zero;
    try {
     DrawInspector();status.Text=Loc.T("Проверка сценария…");
-    var error=await Task.Run(()=>ValidateRun(steps,profileNames,token),token);
+    BlockLogic.Plan plan;var error=LogicError(slot,steps,out plan)??await Task.Run(()=>ValidateRun(steps,profileNames,token),token);
     token.ThrowIfCancellationRequested();
     if(error!=null){status.Text=error;LogLine(error);if(physical)TrayNotice(error);else Notify(Loc.T("Проверь сценарий"),error);return;}
     bool input=steps.Any(s=>Catalog.SendsKeys(s.Id));
@@ -514,30 +549,33 @@ namespace NumDeck {
     string codeWarning=commandCount==0?"":Loc.T("В цепочке есть запуск кода, скрипта или программы: ")+commandCount+Loc.T(". Они выполняются без песочницы, с твоими правами. Проверь код и пути перед запуском.\n\n");
     string summary=Loc.T("Выполнить шаги сейчас?\n\n")+codeWarning+safety+String.Join("\n",steps.Take(8).Select(Describe));
     if(steps.Count>8)summary+=Loc.T("\n… и ещё ")+(steps.Count-8);
-    if((!physical||commandCount>0)&&!Ask(physical?Loc.T("NumPad: подтвердить запуск кода"):Loc.T("Ручной запуск"),summary,Loc.T("Выполнить"),null,commandCount==0?null:CommandDetails(steps))){status.Text=Loc.T("Запуск отменён.");return;}
+    if(((!physical&&!scheduled)||commandCount>0||scheduled&&input)&&!Ask(scheduled?Loc.T("Запуск по расписанию"):physical?Loc.T("NumPad: подтвердить запуск кода"):Loc.T("Ручной запуск"),summary,Loc.T("Выполнить"),null,commandCount==0?null:CommandDetails(steps))){status.Text=Loc.T("Запуск отменён.");return;}
     token.ThrowIfCancellationRequested();
-    LogLine(physical?"NumPad · "+padLabel:Loc.T("Ручной запуск"));
-    uint? copiedFrom=null;
-    foreach(var step in steps) {
+    LogLine(scheduled?Loc.T("Запуск по расписанию")+": "+padLabel:physical?"NumPad · "+padLabel:Loc.T("Ручной запуск"));
+    var elapsed=System.Diagnostics.Stopwatch.StartNew();uint? copiedFrom=null;
+    for(int pc=0;pc<steps.Count;){int index=pc++;token.ThrowIfCancellationRequested();currentIndex=index+1;
+     if(plan!=null&&plan.Jump[index]!=0){if(steps[index].Id==WaitWindow){bool found=await WaitUntil(()=>AppWindow.Match(plan.Names[index],false,true),plan.First[index],token);pc=found?index+1:plan.Jump[index];}else pc=BlockLogic.Next(steps,plan,index,BlockLogic.Running,()=>DateTime.Now);continue;}if(steps[index].Id==BlockLogic.End)continue;
+     var step=steps[index];currentIndex=index+1;
      token.ThrowIfCancellationRequested();
      bool sends=Catalog.SendsKeys(step.Id);
      if(sends) {
       if(!physical&&target==IntPtr.Zero)target=await PickInputWindow(token);
       EnsureInputTarget(target,localModifier&&window.IsActive&&window.IsEnabled&&padDialog==null?editorTarget:IntPtr.Zero);
      }
-     status.Text=Loc.T("Шаг ")+(done+1)+Loc.T(" из ")+steps.Count+"…";
+     status.Text=Loc.T("Шаг ")+currentIndex+Loc.T(" из ")+steps.Count+"…";
      if(step.Id=="copy")copiedFrom=GetClipboardSequenceNumber();
      else if(step.Id=="cliptrim"&&copiedFrom.HasValue){await WaitForClipboardChange(copiedFrom.Value,GetClipboardSequenceNumber,token);copiedFrom=null;}
      else if(step.Id!="delay")copiedFrom=null;
-     await Execute(step,token,target);done++;if(journalEnabled)LogLine(done.ToString("00")+"  "+Describe(step));
+     await Execute(step,token,target);done++;if(journalEnabled)LogLine(currentIndex.ToString("00")+"  "+Describe(step));
      // Let the foreground app consume a chord before checking focus for the next step.
      if(sends && done<steps.Count)await Task.Delay(100,token);
     }
-    status.Text=Loc.T("Выполнено шагов: ")+done+Loc.T(" из ")+steps.Count+".";
+    if(success!=null)success();
+    status.Text=Loc.T("Выполнено шагов: ")+done+Loc.T(". Время: ")+elapsed.ElapsedMilliseconds+Loc.T(" мс");
    } catch(OperationCanceledException) {
     LogLine(Loc.T("Остановлено пользователем."));status.Text=Loc.T("Остановлено после шагов: ")+done+Loc.T(" из ")+steps.Count+".";
    } catch(Exception ex) {
-    LogLine(Loc.T("Ошибка: ")+ex.Message);status.Text=Loc.T("Шаг ")+(done+1)+": "+ex.Message;if(physical)TrayNotice(status.Text);
+    LogLine(Loc.T("Ошибка: ")+ex.Message);status.Text=Loc.T("Шаг ")+Math.Max(1,currentIndex)+": "+ex.Message;if(physical)TrayNotice(status.Text);
    } finally {
     cancelRun.Dispose();cancelRun=null;running=false;
     if(!closeApproved){DrawAll();}
@@ -589,12 +627,20 @@ namespace NumDeck {
    var path=step.Value.Trim();if(Catalog.IsShortcut(path))return Shell(path);
    return new ProcessStartInfo(path,step.Arguments??""){UseShellExecute=false,WorkingDirectory=String.IsNullOrWhiteSpace(step.WorkingFolder)?Path.GetDirectoryName(path):step.WorkingFolder.Trim()};
   }
+  internal static Task OpenOrRestore(string path,CancellationToken token){
+   token.ThrowIfCancellationRequested();if(!AppWindow.Match(path,false,false,true))return Start(ProgramStart(new Step("app",path)),token);
+   if(!AppWindow.Match(path,true))throw new InvalidOperationException(Loc.T("Не удалось активировать окно программы."));return Task.FromResult(0);
+  }
+  static ProcessStartInfo QuickLaunch(string id){if(id=="mail-client")return Shell("mailto:");if(id=="calculator")return Shell(Path.Combine(Environment.SystemDirectory,"calc.exe"));throw new ArgumentException("id");}
   async Task Execute(Step step,CancellationToken token,IntPtr target) {
    string value=(step.Value??"").Trim();string preset;
    if(Catalog.PresetKeys.TryGetValue(step.Id,out preset)) {SendChord(preset,false);return;}
    if(CommandActions.IsCommand(step.Id)){await ExecuteCommand(step,token);return;}
    if(UtilityActions.IsUtility(step.Id)){await ExecuteUtility(step,token);return;}
    switch(step.Id) {
+    case "calculator":case "mail-client":await Start(QuickLaunch(step.Id),token);break;
+    case OpenOrShow:await OpenOrRestore(value,token);break;
+    case AppWindow.Restore:if(!AppWindow.Match(AppWindow.Target(value,step.MatchPath),true))throw new InvalidOperationException(Loc.T("Не удалось активировать окно программы."));break;
     case "app":
      await Start(ProgramStart(step),token);break;
     case "web": case "file": case "folder": await Start(Shell(value),token);break;
@@ -630,7 +676,7 @@ namespace NumDeck {
    Check(Current.Steps.Count==2,"compose");Move(Current,1,0);Check(Current.Steps[0].Id=="delay","reorder");
    Simulate();Check(!journalEnabled&&trace.Count==0,"disabled journal stores no simulated steps");
    Get<Button>("JournalToggle").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Simulate();Check(trace.Count==3&&Get<Border>("JournalDrawer").Visibility==Visibility.Visible,"enabled journal receives simulation");
-   Get<Button>("JournalOff").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(!journalEnabled&&trace.Count==0&&Get<Border>("JournalDrawer").Visibility==Visibility.Collapsed,"turning journal off discards entries");
+   Check(journalOff.Parent is Grid&&Grid.GetColumn(journalOff)==1,"journal off in title bar");journalOff.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(!journalEnabled&&trace.Count==0&&Get<Border>("JournalDrawer").Visibility==Visibility.Collapsed,"turning journal off discards entries");
    state.Layout=1;DrawAll();Check(keys.Count==23 && Current.Steps.Count==2,"layout and preserved common keys");
    Select("tab",true);AddStep(Catalog.Find("hotkey"));Check(Get<Button>("RunAction").IsEnabled,"shortcut supports manual execution");AddStep(Catalog.Find("obsmic"));Check(!Get<Button>("RunAction").IsEnabled,"illustrative actions cannot run");
    SwitchProfile(1);Check(Current==null,"independent profiles");SwitchProfile(0);Check(Current.Steps.Count==2,"restore profile assignments");
@@ -692,6 +738,7 @@ namespace NumDeck {
    return false;
   }
   [STAThread] static void Main(string[] args) {
+   if(args.Length==2&&args[0]=="--bench-scenarios"){File.WriteAllText(args[1],ScenarioBench.Measure());return;}
    bool bridgeTest=args.Length==2&&args[0]=="--test-wsl-bridge";
    bool startupTest=args.Length==2&&args[0]=="--test-startup";
    bool tray=args.Length==1&&args[0]=="--tray";
@@ -759,7 +806,8 @@ namespace NumDeck {
      bool art=args[0]=="--render-art"||args[0]=="--render-art-editor";bool framing=args[0]=="--render-art-editor";if(art)width=framing?484:464;
      var content=art?studio.ArtWindowPreview(framing):splash?(FrameworkElement)StartupSplash.Create().Content:dialog?studio.ProfileDialogPreview():library?studio.ScenarioLibraryPreview():recorder?studio.KeyRecorderPreview():code?studio.CodeEditorPreview():(FrameworkElement)studio.Window.Content;content.Width=width;if(art){content.Measure(new Size(width,Double.PositiveInfinity));height=(int)Math.Ceiling(content.DesiredSize.Height);}content.Height=height;
      content.Measure(new Size(width,height));content.Arrange(new Rect(0,0,width,height));content.UpdateLayout();
-     if(args[0]=="--render-popup"){studio.PutChoicePreview();content.UpdateLayout();}
+     if(args[0].EndsWith("-outlier")){studio.PreviewArrange();content.UpdateLayout();}
+     if(args[0]=="--render-popup"||args[0].EndsWith("-settings-menu")){studio.PutChoicePreview(args[0].EndsWith("-settings-menu"));content.UpdateLayout();}
      var surface=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);surface.Render(content);
      var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(surface));using(var fs=File.Create(args[1]))png.Save(fs);return;
     }
@@ -831,6 +879,27 @@ namespace NumDeck {
    Studio.Check(Catalog.Validate(new Step("web","https://example.com"),profileNames)==null,"HTTPS");
    Studio.Check(Catalog.Validate(new Step("web","file:///C:/Windows"),profileNames)!=null,"non HTTP URL");
    Studio.Check(Catalog.Validate(new Step("app","relative.exe"),profileNames)!=null,"relative EXE");
+   var branch=new[]{new Step(BlockLogic.If,"yes.exe"),new Step(BlockLogic.If,"no"),new Step("a",""),new Step(BlockLogic.Else,""),new Step("b",""),new Step(BlockLogic.End,""),new Step(BlockLogic.Else,""),new Step("c",""),new Step(BlockLogic.End,""),new Step("d","")};
+   BlockLogic.Plan compiled;Studio.Check(BlockLogic.Compile(branch,out compiled)==null&&BlockLogic.Selected(branch,compiled,n=>n=="yes",()=>DateTime.Now).SequenceEqual(new[]{4,9}),"nested then/else");
+   int probes=0;Studio.Check(BlockLogic.Selected(branch,compiled,n=>{probes++;return false;},()=>DateTime.Now).SequenceEqual(new[]{7,9})&&probes==1,"skip nested probes");
+   Studio.Check(BlockLogic.Validate(branch.Take(5).ToList())!=null&&BlockLogic.Validate(branch.Skip(6).ToList())!=null&&BlockLogic.Name(@"C:\app.exe")==null,"reject incomplete logic and paths");
+   var timed=new[]{new Step(BlockLogic.Time,"22:00-06:00"),new Step(BlockLogic.Days,"1,7"),new Step(BlockLogic.Unless,"notepad.exe"),new Step("delay","0"),new Step(BlockLogic.End,""),new Step(BlockLogic.End,""),new Step(BlockLogic.End,"")};
+   Studio.Check(BlockLogic.Compile(timed,out compiled)==null,"compile overnight schedule");
+   Func<DateTime,bool> matches=t=>BlockLogic.Selected(timed,compiled,n=>false,()=>t).Any();
+   var monday=new DateTime(2024,1,1);Studio.Check(matches(monday.AddHours(22))&&matches(monday.AddMinutes(359))&&!matches(monday.AddHours(6))&&!matches(monday.AddDays(1))&&matches(monday.AddDays(6)),"local day and overnight boundaries");
+   timed[0].Value="09:00-09:00";Studio.Check(BlockLogic.Validate(timed)!=null,"empty time range");timed[0].Value="09:00-18:00";timed[1].Value="1,8";Studio.Check(BlockLogic.Validate(timed)!=null,"invalid weekday");
+   var when=new[]{new Step(BlockLogic.At,"18:30"),new Step("delay","0"),new Step(BlockLogic.Else,""),new Step("delay","1"),new Step(BlockLogic.End,"")};
+   Func<string,string,DateTime,bool> then=(id,v,now)=>{when[0]=new Step(id,v);BlockLogic.Plan p;Studio.Check(BlockLogic.Compile(when,out p)==null,"compile "+id);int reads=0;int index=BlockLogic.Selected(when,p,n=>{throw new InvalidOperationException();},()=>{reads++;return now;}).Single();Studio.Check(reads==1,"one clock read");return index==1;};
+   var stamp=new DateTime(2024,2,29,18,30,59);
+   Studio.Check(then(BlockLogic.At,"18:30",stamp)&&!then(BlockLogic.At,"18:30",stamp.AddSeconds(1))&&!then(BlockLogic.At,"18:30",stamp.AddMinutes(-1)),"exact minute boundaries");
+   Studio.Check(!then(BlockLogic.Before,"18:30",stamp)&&then(BlockLogic.From,"18:30",stamp)&&then(BlockLogic.Before,"18:30",stamp.AddMinutes(-1))&&!then(BlockLogic.From,"18:30",stamp.AddMinutes(-1)),"before/from boundary");
+   Studio.Check(then(BlockLogic.Date,"2024-02-29",stamp)&&!then(BlockLogic.Date,"2024-02-28",stamp)&&then(BlockLogic.MonthDay,"29",stamp)&&!then(BlockLogic.MonthDay,"31",stamp),"calendar boundaries");
+   Studio.Check(!then(BlockLogic.Weekend,"",stamp.AddDays(1))&&then(BlockLogic.Weekend,"",stamp.AddDays(2))&&then(BlockLogic.Weekend,"",stamp.AddDays(3))&&!then(BlockLogic.Weekend,"",stamp.AddDays(4)),"Saturday and Sunday only");
+   foreach(var invalid in new[]{new Step(BlockLogic.At,"24:00"),new Step(BlockLogic.Date,"2025-02-29"),new Step(BlockLogic.MonthDay,"0"),new Step(BlockLogic.MonthDay,"32")}){when[0]=invalid;Studio.Check(BlockLogic.Validate(when)!=null,"invalid calendar value");}
+   var processTarget=new Step(AppWindow.Restore,"notepad.exe");Studio.Check(Catalog.Validate(processTarget,profileNames)==null,"restore by name");processTarget.MatchPath=true;Studio.Check(Catalog.Validate(processTarget,profileNames)!=null,"path mode requires absolute executable");
+   using(var own=Process.GetCurrentProcess()){processTarget.Value=own.MainModule.FileName;var path=AppWindow.Target(processTarget.Value,true);Studio.Check(AppWindow.Match(path,false)&&!AppWindow.Match(Path.Combine(Path.GetTempPath(),"numdeck-test-no-process",Path.GetFileName(path)),false),"process lookup by exact executable without activating window");}
+   foreach(var pair in new[]{new[]{"1,5","1500"},new[]{"0.001","1"},new[]{"0","0"},new[]{"30.000","30000"}})Studio.Check(DelayUnits.StoreSeconds(pair[0])==pair[1],"exact seconds to ms");
+   foreach(var bad in new[]{"-1","30.001","0.0001","abc",""}){var draft=new Step("delay",DelayUnits.StoreSeconds(bad)){DelaySeconds=true};Studio.Check(Catalog.Validate(draft,profileNames)!=null&&DelayUnits.Number(draft.Copy())==bad,"invalid seconds cannot execute and survive edit");}
    Studio.Check(Catalog.Validate(new Step("delay","30001"),profileNames)!=null,"delay range");
    Studio.Check(Catalog.Validate(new Step("profile",Loc.T("Работа")),profileNames)==null,"profile validation");
    Studio.Check(Catalog.Validate(new Step("discord",""),profileNames)!=null,"placeholder blocked");
