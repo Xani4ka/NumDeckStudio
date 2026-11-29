@@ -51,7 +51,7 @@ namespace NumDeck {
   internal bool NeedsPairing {get{return String.IsNullOrEmpty(state.PadPath);}}
   internal Task PendingPadStartup {get{return exclusive==null?Task.FromResult(false):exclusive.Startup.Task;}}
   async void BoundAutomaticStart(PadSession session){
-   if(await Task.WhenAny(session.Startup.Task,Task.Delay(25000))==session.Startup.Task||exclusive!=session||session.Ready||session.Stopping)return;
+   if(await Task.WhenAny(session.Startup.Task,Task.Delay(35000))==session.Startup.Task||exclusive!=session||session.Ready||session.Stopping)return;
    session.Error=Loc.T("NumPad не ответил вовремя. Проверь подключение и повтори настройку.");session.RequestStop();status.Text=session.Error;session.Startup.TrySetResult(false);
   }
   internal async void BeginExclusive(bool allowBind){
@@ -75,7 +75,7 @@ namespace NumDeck {
     }
    }catch(Exception e){session.Error=e.Message;}finally{
     session.Dispose();exclusive=null;heldPad.Clear();if(padProbe!=null)padProbe(null);
-    if(!exitResident&&!closing){lastPadError=session.Error;SetRegistration();if(session.Error!=null){status.Text=session.Error;TrayNotice(session.Error);}}session.Startup.TrySetResult(false);
+    session.Startup.TrySetResult(false);if(!exitResident&&!closing){lastPadError=session.Error;SetRegistration();if(session.Error!=null){status.Text=session.Error;TrayNotice(session.Error);if(allowBind&&!session.Ready&&window.IsVisible)Notify(Loc.T("Только внешний NumPad"),session.Error);}}
    }
   }
   void ReceiveBridgeKey(string frame){

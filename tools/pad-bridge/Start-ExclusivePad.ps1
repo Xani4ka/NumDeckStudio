@@ -21,7 +21,7 @@ try {
  $binary=Join-Path $PSScriptRoot 'reader-linux-amd64';if(!(Test-Path -LiteralPath $binary)){throw 'NO_READER'}
  if($binary -notmatch '^([a-zA-Z]):\\(.+)$'){throw 'LOCAL_PATH_REQUIRED'};$linux='/mnt/'+$Matches[1].ToLowerInvariant()+'/'+$Matches[2].Replace('\','/')
  $keeper=Start-Process $wsl -ArgumentList '--system --exec /usr/bin/sleep infinity' -WindowStyle Hidden -PassThru
- foreach($module in 'evdev','hid_generic','usbhid'){& $wsl --system -u root --exec /usr/sbin/modprobe $module;if($LASTEXITCODE){throw 'NO_WSL_MODULE'}}
+ & $wsl --system -u root --exec /usr/sbin/modprobe -a evdev hid_generic usbhid;if($LASTEXITCODE){throw 'NO_WSL_MODULE'}
  & $wsl --system --exec $linux --absent $vid $product;if($LASTEXITCODE){throw 'WSL_PREFLIGHT'}
  AbortIfStopped;$row=Exact;if(!$row -or $row.BusId -ne $bus -or $row.ClientIPAddress){throw 'IDENTITY_CHANGED'}
  if(!$row.PersistedGuid){if(!$AllowBind){throw 'BIND_REQUIRED'};$bind=Start-Process $usb -Verb RunAs -ArgumentList @('bind','--busid',$bus) -WindowStyle Hidden -PassThru -Wait;if($bind.ExitCode){throw 'BIND_FAILED'}}

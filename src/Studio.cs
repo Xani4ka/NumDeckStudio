@@ -796,7 +796,7 @@ namespace NumDeck {
       LogonStart.Set(key,exe,false);Studio.Check(!LogonStart.Registered(key),"logon disabled");studio.VerifyLogonOffer(key);
      }finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key,false);}
      StartHidden(app,studio);trayWatch.Stop();var timer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(8)};
-     timer.Tick+=(s,e)=>{timer.Stop();Studio.Check(!studio.Window.IsVisible&&!studio.EditorReady,"tray input starts before editor");using(var p=Process.GetCurrentProcess())File.WriteAllText(args[1],String.Format("PASS: tray init {2} ms; enable/update/disable; idle at 8 s: working set {0:F1} MiB, private bytes {1:F1} MiB (no paired device).",p.WorkingSet64/1048576.0,p.PrivateMemorySize64/1048576.0,trayWatch.ElapsedMilliseconds));studio.VerifyHiddenChain();studio.EnsureEditor();Studio.Check(studio.EditorReady&&!studio.Window.IsVisible,"deferred editor initialization");app.Shutdown();};timer.Start();app.Run();return;
+     timer.Tick+=(s,e)=>{timer.Stop();Studio.Check(!studio.Window.IsVisible&&!studio.EditorReady,"tray input starts before editor");using(var p=Process.GetCurrentProcess())File.WriteAllText(args[1],String.Format("PASS: tray init {2} ms; enable/update/disable; idle at 8 s: working set {0:F1} MiB, private bytes {1:F1} MiB (no paired device).",p.WorkingSet64/1048576.0,p.PrivateMemorySize64/1048576.0,trayWatch.ElapsedMilliseconds));studio.VerifyHiddenChain();studio.EnsureEditor();Studio.Check(studio.EditorReady&&!studio.Window.IsVisible,"deferred editor initialization");studio.VerifyWizardRegistration();app.Shutdown();};timer.Start();app.Run();return;
     }
     if(test) {
      app.ShutdownMode=ShutdownMode.OnExplicitShutdown;

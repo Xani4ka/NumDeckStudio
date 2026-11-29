@@ -11,19 +11,21 @@ namespace NumDeck {
   internal int Stage {get;private set;} // main keyboard, external keypad, complete
   internal bool Distinct {get;private set;}
   internal IntPtr External {get;private set;}
-  internal bool Compact;
+  internal bool Compact,LetterReference;
+  static bool LetterScan(ushort scan){return scan>=0x10&&scan<=0x19||scan>=0x1e&&scan<=0x26||scan>=0x2c&&scan<=0x32;}
+  bool Expected(ushort scan){if(Stage==0&&LetterReference)return LetterScan(scan);return scan==(Compact?(Stage==0?0x1e:0x4e):(Stage==0?0x06:0x4c));}
   IntPtr first,pressed;
+  internal string Feedback {get;private set;}
+  internal bool Uses(IntPtr device){return device!=IntPtr.Zero&&(device==pressed||device==first||device==External);}
   ushort pressedScan;
   internal void Reset(){Stage=0;Distinct=false;External=first=pressed=IntPtr.Zero;}
   internal void LostFocus(){pressed=IntPtr.Zero;}
   internal bool Sample(IntPtr device,ushort scan,ushort flags,ushort vk) {
-   if(Stage==2||device==IntPtr.Zero||(flags&6)!=0)return false;
-   bool padFive=Stage==1&&scan==0x4c&&(vk==0x65||vk==0x0c);
-   bool topFive=Stage==0&&scan==0x06&&vk==0x35;
-   if(Compact){if(!(Stage==0&&scan==0x1e&&vk!=0xff||Stage==1&&scan==0x4e&&vk==0x6b))return false;}
-   else if(!padFive&&!topFive)return false;
-   if((flags&1)==0){pressed=device;pressedScan=scan;return false;}
-   if(pressed!=device||pressedScan!=scan)return false;
+   if(Stage==2||device==IntPtr.Zero)return false;
+   if((flags&6)!=0||vk==0xff||!Expected(scan)){Feedback=Loc.T("Получена другая физическая клавиша (скан {0:X2}, флаги {1:X}).");return false;}
+   if((flags&1)==0){pressed=device;pressedScan=scan;Feedback=Loc.T("Клавиша распознана. Теперь отпусти её.");return false;}
+   if(pressed!=device||pressedScan!=scan){Feedback=Loc.T("Отпускание без нажатия с той же клавиатуры. Повтори нажатие в окне мастера.");return false;}
+   Feedback=Loc.T("Проверочное нажатие принято.");
    pressed=IntPtr.Zero;
    if(Stage==0){first=device;Stage=1;}else {Distinct=first!=device;External=Distinct?device:IntPtr.Zero;Stage=2;}
    return true;
@@ -61,6 +63,10 @@ namespace NumDeck {
    test.Sample(b,76,0,12);Check(test.Sample(b,76,1,12)&&test.Distinct,"separate devices with different NumLock states");
    test.Reset();test.Compact=true;test.Sample(a,0x1e,0,65);test.Sample(a,0x1e,1,65);test.Sample(a,0x4e,0,107);test.Sample(a,0x4e,1,107);Check(!test.Distinct,"compact method rejects same keyboard");
    test.Reset();test.Sample(a,0x1e,0,65);test.Sample(a,0x1e,1,65);test.Sample(b,0x4e,0,107);Check(!test.Sample(a,0x4e,1,107)&&test.Sample(b,0x4e,1,107)&&test.External==b,"compact method accepts only matched external plus");test.Compact=false;
+   test.Reset();test.Sample(a,6,0,0x26);Check(test.Uses(a)&&!test.Uses(b)&&test.Sample(a,6,1,0x26)&&test.Stage==1,"physical top-row five with remapped VK");test.Sample(b,76,0,0x35);Check(test.Sample(b,76,1,0x35)&&test.Distinct,"remapped numpad five still needs a separate source");
+   test.Reset();test.Sample(a,7,0,0x35);Check(!test.Sample(a,7,1,0x35)&&test.Stage==0,"VK five alone never identifies a keyboard");
+   test.Reset();test.LetterReference=true;test.Sample(a,0x1f,0,83);Check(!test.Sample(a,0x20,1,68)&&test.Sample(a,0x1f,1,83)&&test.Stage==1,"recovery: same physical letter down/up");test.Sample(a,76,0,101);test.Sample(a,76,1,101);Check(!test.Distinct,"recovery rejects main keyboard numpad");
+   test.Reset();test.Sample(a,0x1f,0,83);test.Sample(a,0x1f,1,83);test.Sample(b,76,0,12);Check(test.Sample(b,76,1,12)&&test.External==b,"recovery pairs positively demonstrated second source");test.LetterReference=false;
    test.Reset();for(int i=0;i<2;i++){test.Sample(a,76,0,12);test.Sample(a,76,1,12);}Check(test.Stage==0&&!test.Distinct,"keypad cannot identify the main keyboard");
   }
  }
