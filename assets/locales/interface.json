@@ -1,4 +1,11 @@
 {
+  "Шаг 1 из 2": {"uk": "Крок 1 із 2", "en": "Step 1 of 2"},
+  "Шаг 2 из 2": {"uk": "Крок 2 із 2", "en": "Step 2 of 2"},
+  "На следующем шаге выбери папку для программы и укажи, нужен ли ярлык на рабочем столе.": {"uk": "На наступному кроці вибери папку для програми та вкажи, чи потрібен ярлик на робочому столі.", "en": "Next, choose the installation folder and whether to add a desktop shortcut."},
+  "Папка установки": {"uk": "Папка встановлення", "en": "Installation folder"},
+  "Создать ярлык на рабочем столе": {"uk": "Створити ярлик на робочому столі", "en": "Create a desktop shortcut"},
+  "Укажи полный путь к локальной папке установки.": {"uk": "Вкажи повний шлях до локальної папки встановлення.", "en": "Enter a full path to a local installation folder."},
+  "На рабочем столе уже есть другой ярлык NumDeck Studio. Сними галочку или переименуй его.": {"uk": "На робочому столі вже є інший ярлик NumDeck Studio. Зніми позначку або перейменуй його.", "en": "A different NumDeck Studio shortcut already exists on the desktop. Uncheck the option or rename the shortcut."},
   "Открыть или развернуть": {"uk": "Відкрити або розгорнути", "en": "Open or restore"},
   "Выбери существующий EXE.": {"uk": "Вибери наявний EXE.", "en": "Choose an existing EXE."},
   "Ждать появления окна": {"uk": "Чекати на появу вікна", "en": "Wait for a window"},

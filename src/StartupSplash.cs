@@ -50,15 +50,15 @@ namespace NumDeck {
    var splash=Create();bool committed=false,closed=false;app.ShutdownMode=ShutdownMode.OnExplicitShutdown;app.MainWindow=splash;
    splash.Closed+=(s,e)=>{closed=true;if(!committed)app.Shutdown();};
    EventHandler first=null;first=async(s,e)=>{
-    splash.ContentRendered-=first;var elapsed=Stopwatch.StartNew();
+    splash.ContentRendered-=first;
     try{
      var pulse=(Border)splash.FindName("Pulse");if(SystemParameters.ClientAreaAnimation){var dance=KeyMotion(splash);dance.Begin(splash,true);splash.Closed+=(o,args)=>dance.Remove(splash);var motion=new DoubleAnimation(0,Math.Max(0,((FrameworkElement)pulse.Parent).ActualWidth-pulse.Width),TimeSpan.FromSeconds(1.35)){AutoReverse=true,EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut},RepeatBehavior=RepeatBehavior.Forever};((TranslateTransform)pulse.RenderTransform).BeginAnimation(TranslateTransform.XProperty,motion);}
      StudioState state=null;Exception loadError=null;try{state=await Task.Run(()=>Store.Load(config));}catch(Exception ex){loadError=ex;}
      if(closed)return;((TextBlock)splash.FindName("Stage")).Text=Loc.T("Подготовка редактора…");await Dispatcher.Yield(DispatcherPriority.Background);if(closed)return;
      var studio=new Studio(config,state,loadError);var root=(FrameworkElement)studio.Window.Content;var size=new Size(studio.Window.Width,studio.Window.Height);root.Measure(size);root.Arrange(new Rect(size));root.UpdateLayout();
-     int remaining=900-(int)elapsed.ElapsedMilliseconds;if(remaining>0)await Task.Delay(remaining);if(closed)return;
+     if(closed)return;
      ready(studio);new System.Windows.Interop.WindowInteropHelper(studio.Window).EnsureHandle();var pad=studio.PendingPadStartup;
-     if(!pad.IsCompleted){((TextBlock)splash.FindName("Stage")).Text=Loc.T("Подключение внешнего NumPad…");await pad;}if(closed)return;
+     if(!pad.IsCompleted)((TextBlock)splash.FindName("Stage")).Text=Loc.T("Подключение внешнего NumPad…");if(closed)return;
      app.MainWindow=studio.Window;committed=true;app.ShutdownMode=ShutdownMode.OnMainWindowClose;
      if(!splash.IsVisible||splash.WindowState==WindowState.Minimized){splash.Close();return;}
      EventHandler shown=null;shown=(sender,args)=>{studio.Window.ContentRendered-=shown;if(!closed)splash.Close();};studio.Window.ContentRendered+=shown;studio.Window.Show();

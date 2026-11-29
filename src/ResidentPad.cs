@@ -50,7 +50,7 @@ namespace NumDeck {
   void TrayNotice(string text){if(tray!=null&&!window.IsVisible)tray.ShowBalloonTip(3000,"NumDeck Studio",text,Forms.ToolTipIcon.Info);}
   async void HideResident(){await HideResidentAsync(TrayNotice);}
   async System.Threading.Tasks.Task HideResidentAsync(Action<string> notify){window.Hide();if(dirty||IsSaving){debounce.Stop();var error=await FlushAsync();if(error!=null)notify(Loc.T("Не удалось сохранить настройки."));}}
-  void RestoreResident(){window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
+  void RestoreResident(){EnsureEditor();window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
   internal void ShowFromSecondLaunch(){if(closing||exitResident)return;RestoreResident();foreach(Window child in window.OwnedWindows)if(child.IsVisible){child.Activate();break;}}
   string logonKey=LogonStart.RunKey;
   string LogonMarker {get{return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settings),"logon-choice.seen");}}

@@ -45,7 +45,8 @@ namespace NumDeck {
   const string Ink="#EEEEEE",Dim="#B0B0B0",Line="#444444",Control="#2B2B2B",Panel="#2B2B2B",Glyph="#C8C8C8",Accent="#4C9AFF";
   const string DragType="NumDeck.Action";
   T Get<T>(string name) where T:class {return (T)window.FindName(name);}
-  public Studio(string settings,StudioState preloaded=null,Exception loadError=null) {
+  internal bool EditorReady {get;private set;}
+  public Studio(string settings,StudioState preloaded=null,Exception loadError=null,bool deferEditor=false) {
    this.settings=settings;
    using(var stream=typeof(Studio).Assembly.GetManifestResourceStream("NumDeck.MainWindow.xaml")) window=Loc.LoadWindow(stream);
    buttonStyle=(Style)window.FindResource("Control"); primary=(Style)window.FindResource("Primary");
@@ -80,7 +81,9 @@ namespace NumDeck {
    Get<Button>("AppSettings").Click+=(s,e)=>OpenLogonSettings();
    Get<Button>("EnableLogon").Click+=(s,e)=>ApplyLogonChoice(true);
    Get<Button>("DeclineLogon").Click+=(s,e)=>ApplyLogonChoice(null);
-   InitializeJournal();InitializeWorkspace();InitializeHistory();InitCanvasCommands();DrawAll();DrawCatalog();
+   InitializeJournal();if(!deferEditor)EnsureEditor();
+  }
+  internal void EnsureEditor(){if(EditorReady)return;EditorReady=true;InitializeWorkspace();InitializeHistory();InitCanvasCommands();DrawAll();DrawCatalog();
   }
   public Window Window {get {return window;}}
   Brush B(string value) {
@@ -539,8 +542,8 @@ namespace NumDeck {
    running=true;cancelRun=new CancellationTokenSource();var token=cancelRun.Token;
    int done=0,currentIndex=0;IntPtr target=physical?padTarget:IntPtr.Zero;
    try {
-    DrawInspector();status.Text=Loc.T("Проверка сценария…");
-    BlockLogic.Plan plan;var error=LogicError(slot,steps,out plan)??await Task.Run(()=>ValidateRun(steps,profileNames,token),token);
+    if(EditorReady)DrawInspector();status.Text=Loc.T("Проверка сценария…");
+    var deferred=new HashSet<int>();BlockLogic.Plan plan;var error=LogicError(slot,steps,out plan)??await Task.Run(()=>ValidateRun(steps,profileNames,token,deferred),token);
     token.ThrowIfCancellationRequested();
     if(error!=null){status.Text=error;LogLine(error);if(physical)TrayNotice(error);else Notify(Loc.T("Проверь сценарий"),error);return;}
     bool input=steps.Any(s=>Catalog.SendsKeys(s.Id));
@@ -557,6 +560,7 @@ namespace NumDeck {
      if(plan!=null&&plan.Jump[index]!=0){if(steps[index].Id==WaitWindow){bool found=await WaitUntil(()=>AppWindow.Match(plan.Names[index],false,true),plan.First[index],token);pc=found?index+1:plan.Jump[index];}else pc=BlockLogic.Next(steps,plan,index,BlockLogic.Running,()=>DateTime.Now);continue;}if(steps[index].Id==BlockLogic.End)continue;
      var step=steps[index];currentIndex=index+1;
      token.ThrowIfCancellationRequested();
+     if(deferred.Contains(index)){var reason=Catalog.Validate(step,profileNames);if(reason!=null)throw new InvalidOperationException(reason);}
      bool sends=Catalog.SendsKeys(step.Id);
      if(sends) {
       if(!physical&&target==IntPtr.Zero)target=await PickInputWindow(token);
@@ -578,12 +582,19 @@ namespace NumDeck {
     LogLine(Loc.T("Ошибка: ")+ex.Message);status.Text=Loc.T("Шаг ")+Math.Max(1,currentIndex)+": "+ex.Message;if(physical)TrayNotice(status.Text);
    } finally {
     cancelRun.Dispose();cancelRun=null;running=false;
-    if(!closeApproved){DrawAll();}
+    if(!closeApproved&&EditorReady){DrawAll();}
    }
   }
-  static string ValidateRun(List<Step> steps,HashSet<string> profileNames,CancellationToken token) {
+  static string ValidateRun(List<Step> steps,HashSet<string> profileNames,CancellationToken token,HashSet<int> deferred) {
+   var files=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var dirs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);int depth=0;
    for(int i=0;i<steps.Count;i++) {
     token.ThrowIfCancellationRequested();
+    var step=steps[i];var id=step.Id;var value=(step.Value??"").Trim();
+    if(BlockLogic.IsCondition(id))depth++;else if(id==BlockLogic.End)depth--;
+    // A branch may not run, and a previous step may create the resource.
+    // Keep command checks and the complete confirmation list unconditional.
+    if((depth>0&&(id=="file"||id=="folder"||id=="app"||id==OpenOrShow))||(id=="file"&&files.Contains(value))||(id=="folder"&&dirs.Contains(value))){deferred.Add(i);continue;}
+    if(id=="mkdir")dirs.Add(value);else if(id=="createtext")files.Add(value);
     var error=steps[i].Id==ScenarioRef?Loc.T("Сценарий не найден или не содержит исполняемых шагов."):Catalog.Validate(steps[i],profileNames);
     if(error!=null)return Loc.T("Шаг ")+(i+1)+": "+error;
    }
@@ -654,7 +665,7 @@ namespace NumDeck {
     case "type": MacroKeys.Send(MacroKeys.TextEvents(step.Value));break;
     case "clip": Clipboard.SetText(step.Value); break;
     case "delay": await Task.Delay(Int32.Parse(value,System.Globalization.CultureInfo.InvariantCulture),token);break;
-    case "profile": profileNavigation++;state.Active=state.Profiles.FindIndex(p=>String.Equals(p.Name,value,StringComparison.OrdinalIgnoreCase));Changed();DrawProfiles();DrawBoard();break;
+    case "profile": profileNavigation++;state.Active=state.Profiles.FindIndex(p=>String.Equals(p.Name,value,StringComparison.OrdinalIgnoreCase));Changed();if(EditorReady){DrawProfiles();DrawBoard();}break;
     case "mute": Media(0xAD);break;
     case "voldown": Media(0xAE);break;
     case "volup": Media(0xAF);break;
@@ -670,6 +681,7 @@ namespace NumDeck {
    MacroKeys.Send(MacroKeys.Chord(keys));
   }
   static void Media(ushort vk) {MacroKeys.Send(MacroKeys.Chord(new[]{vk}));}
+  internal void VerifyHiddenChain(){var slot=new Slot();slot.Steps.Add(new Step("delay","1"));slot.Steps.Add(new Step("delay","0"));bool done=false;WaitForTest(Run(slot,IntPtr.Zero,"test",false,()=>done=true));Check(done&&!EditorReady&&!window.IsVisible,"multi-step input works before opening editor");}
   internal void SmokeTest() {
    Check(keys.Count==17 && Profile.Slots.Count==0 && !Get<Button>("RunAction").IsEnabled,"initial empty board");
    AddStep(Catalog.Find("web"));AddStep(Catalog.Find("delay"));
@@ -776,15 +788,15 @@ namespace NumDeck {
        EventHandler pair=null;pair=(s,e)=>{editor.Window.ContentRendered-=pair;editor.Window.Dispatcher.BeginInvoke(new Action(editor.OpenPadWizard));};editor.Window.ContentRendered+=pair;
       }
      },StartupProblem);return;}
-    var studio=new Studio(config);
+    var trayWatch=System.Diagnostics.Stopwatch.StartNew();var studio=new Studio(config,deferEditor:tray||trayTest);
     if(trayTest){
      string key=@"Software\NumDeckTest-"+Guid.NewGuid().ToString("N");string exe=typeof(Studio).Assembly.Location;
      try{LogonStart.Retarget(key,exe);Studio.Check(!LogonStart.Registered(key),"opt-in only");LogonStart.Set(key,exe,true);
       LogonStart.Retarget(key,exe+" updated.exe");using(var k=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key))Studio.Check((string)k.GetValue("NumDeckStudio")=="\""+exe+" updated.exe\" --tray","quoted logon command after update");
       LogonStart.Set(key,exe,false);Studio.Check(!LogonStart.Registered(key),"logon disabled");studio.VerifyLogonOffer(key);
      }finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key,false);}
-     StartHidden(app,studio);var timer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(8)};
-     timer.Tick+=(s,e)=>{timer.Stop();Studio.Check(!studio.Window.IsVisible,"hidden tray startup");using(var p=Process.GetCurrentProcess())File.WriteAllText(args[1],String.Format("PASS: tray startup, enable/update/disable; idle at 8 s: working set {0:F1} MiB, private bytes {1:F1} MiB (no paired device).",p.WorkingSet64/1048576.0,p.PrivateMemorySize64/1048576.0));app.Shutdown();};timer.Start();app.Run();return;
+     StartHidden(app,studio);trayWatch.Stop();var timer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(8)};
+     timer.Tick+=(s,e)=>{timer.Stop();Studio.Check(!studio.Window.IsVisible&&!studio.EditorReady,"tray input starts before editor");using(var p=Process.GetCurrentProcess())File.WriteAllText(args[1],String.Format("PASS: tray init {2} ms; enable/update/disable; idle at 8 s: working set {0:F1} MiB, private bytes {1:F1} MiB (no paired device).",p.WorkingSet64/1048576.0,p.PrivateMemorySize64/1048576.0,trayWatch.ElapsedMilliseconds));studio.VerifyHiddenChain();studio.EnsureEditor();Studio.Check(studio.EditorReady&&!studio.Window.IsVisible,"deferred editor initialization");app.Shutdown();};timer.Start();app.Run();return;
     }
     if(test) {
      app.ShutdownMode=ShutdownMode.OnExplicitShutdown;

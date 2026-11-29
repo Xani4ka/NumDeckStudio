@@ -27,6 +27,7 @@ namespace NumDeck {
     var newText=new Step("createtext",text) {Arguments="Привет, файл!"};
     Check(Catalog.Validate(newText,knownProfiles)==null,"a prior step may create the new text file's parent folder");
     Directory.CreateDirectory(folder);
+    VerifyMultiActionChain(folder);
     foreach(var ext in new[]{".LNK",".url"}){
      // Only exercise selection, validation and launch configuration; never follow the fixture.
      string link=Path.Combine(folder,"Test shortcut"+ext);File.WriteAllText(link,"");
@@ -101,6 +102,19 @@ namespace NumDeck {
     SetJournalEnabled(true);trace.Clear();Simulate();Check(trace.Count==2&&trace[0].StartsWith(Loc.T("Симуляция")),"safe simulation describes command without execution");
    } finally {
     if(Directory.Exists(folder)){File.Delete(batch);File.Delete(text);Directory.Delete(folder);}
+   }
+  }
+  void VerifyMultiActionChain(string folder){
+   var names=new HashSet<string>(state.Profiles.Select(p=>p.Name));var late=Path.Combine(folder,"chain-produced.txt");var deferred=new HashSet<int>();
+   var checks=new List<Step>{new Step("createtext",late),new Step("file",late)};
+   Check(ValidateRun(checks,names,CancellationToken.None,deferred)==null&&deferred.SetEquals(new[]{1})&&Catalog.Validate(checks[1],names)!=null,"file created by preceding step checked at execution");
+   var choice=new Slot();choice.Steps.AddRange(new[]{new Step(BlockLogic.If,"NumDeck-missing-fixture"),new Step("file",late),new Step(BlockLogic.Else,""),new Step("delay","0"),new Step(BlockLogic.End,"")});bool chose=false;WaitForTest(Run(choice,IntPtr.Zero,"chain-test",false,()=>chose=true));Check(chose,"missing file on skipped branch must not stop run");
+   foreach(bool scheduled in new[]{false,true}){
+    var first=Path.Combine(folder,"chain-first.txt");var last=Path.Combine(folder,"chain-last.txt");
+    var nested=new SavedScenario("chain-fixture");nested.Content.Steps.Add(new Step("delay","1"));nested.Content.Steps.Add(new Step("createtext",last){Arguments="last"});
+    var tile=new Slot();tile.Steps.Add(new Step("createtext",first){Arguments="first"});tile.Steps.Add(new Step(ScenarioRef,nested.Id));state.Scenarios.Add(nested);
+    try{bool completed=false;WaitForTest(Run(tile,IntPtr.Zero,"test",scheduled,()=>completed=true));Check(completed&&File.ReadAllText(first)=="first"&&File.ReadAllText(last)=="last","multi-action dispatch with nested scenario: "+scheduled);}
+    finally{state.Scenarios.Remove(nested);File.Delete(first);File.Delete(last);}
    }
   }
   static CommandResult TestCommand(Step step) {
