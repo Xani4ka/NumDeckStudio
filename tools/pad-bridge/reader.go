@@ -208,6 +208,7 @@ func run(args []string) error {
 		return errors.New("missing or ambiguous USB/IP device")
 	}
 	root := p[0]
+	_ = os.WriteFile(filepath.Join(root, "power", "control"), []byte("on"), 0644)
 	tmp, e := os.MkdirTemp("/dev", ".numdeck-ev-")
 	if e != nil {
 		return e
@@ -261,10 +262,15 @@ func run(args []string) error {
 	for _, f := range fs {
 		go func(f *os.File) { fail <- consume(f, func(s string) { messages <- s }) }(f)
 	}
+	alive := len(fs)
 	for {
 		select {
 		case e := <-fail:
-			return e
+			alive--
+			fmt.Fprintf(os.Stderr, "input interface closed: %v\n", e)
+			if alive == 0 || len(parents(args[1], args[2])) == 0 {
+				return e
+			}
 		case s := <-messages:
 			if _, e := fmt.Println("RELEASE " + s); e != nil {
 				return e
