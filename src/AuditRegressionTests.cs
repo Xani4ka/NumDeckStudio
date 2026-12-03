@@ -35,6 +35,10 @@ namespace NumDeck {
     Check(new[]{"9. ","10. ",code,"dir-qa","qa.exe","arg-qa"}.All(text.Contains),"confirmation contains every command and untruncated parameters");
     WaitForTest(WaitForClipboardChange(1,()=>2,CancellationToken.None,0));bool stopped=false;
     try{WaitForTest(WaitForClipboardChange(1,()=>1,CancellationToken.None,0));}catch(InvalidOperationException){stopped=true;}Check(stopped,"old clipboard is not consumed");
+    int countBefore=state.Profiles.Count;var doomed=state.Profiles[0];Check(RemoveProfile(doomed)&&state.Profiles.Count==countBefore-1&&!state.Profiles.Contains(doomed),"delete profile removes target and keeps valid active index");
+    Check(ApplyHistory(false)&&state.Profiles.Count==countBefore,"undo restores deleted profile");
+    while(state.Profiles.Count>1)Check(RemoveProfile(state.Profiles[state.Profiles.Count-1]),"delete down to last profile");
+    Check(!RemoveProfile(state.Profiles[0])&&state.Profiles.Count==1,"last remaining profile cannot be deleted");
    }finally{state.Profiles=originalProfiles;state.Scenarios=originalScenarios;state.Active=active;undoEdits.Clear();redoEdits.Clear();DrawAll();}
   }
  }

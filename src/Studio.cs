@@ -452,6 +452,23 @@ namespace NumDeck {
    var frame=new Border {Background=B("#292929"),BorderBrush=B("#494949"),BorderThickness=new Thickness(1),Child=scroll};
    dialog.Content=WindowFrame.Wrap(dialog,frame,true);return Tuple.Create(dialog,body);
   }
+  bool RemoveProfile(Profile target) {
+   if(running||target==null||state.Profiles.Count<=1)return false;
+   int idx=state.Profiles.IndexOf(target);if(idx<0)return false;
+   RecordEdit(Loc.T("Удалить профиль"));
+   state.Profiles.RemoveAt(idx);
+   if(state.Active==idx)state.Active=Math.Min(idx,state.Profiles.Count-1);
+   else if(state.Active>idx)state.Active--;
+   Changed();DrawAll();status.Text=Loc.T("Профиль удалён: ")+target.Name;
+   return true;
+  }
+  async void DeleteProfileWithConfirm(Profile target,Window owner=null) {
+   if(running||target==null||state.Profiles.Count<=1)return;
+   if(!Ask(Loc.T("Удалить профиль"),String.Format(Loc.T("Удалить профиль «{0}»? Все его назначения клавиш будут удалены."),target.Name),Loc.T("Удалить"),owner))return;
+   if(!RemoveProfile(target))return;
+   var error=await CommitProfileChange();
+   if(error!=null)status.Text=Loc.T("Не удалось сохранить: ")+error.Message;
+  }
   void EditProfile(bool add,Profile target=null) {if(!running)BuildProfileDialog(add,target).ShowDialog();}
   Window BuildProfileDialog(bool add,Profile target=null) {
    var edited=target??Profile;ArtDraft profileDraft=null;
@@ -481,8 +498,22 @@ namespace NumDeck {
     dialog.IsEnabled=false;var error=await CommitProfileChange();if(!dialog.IsVisible)return;dialog.IsEnabled=true;
     if(error!=null){feedback.Text=Loc.T("Не удалось сохранить: ")+error.Message;return;}dialog.Close();
    },true);
-   var row=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,6,0,0)};
-   var cancel=Btn(Loc.T("Отмена"),()=>dialog.Close());cancel.Height=30;row.Children.Add(cancel);save.Height=30;save.Margin=new Thickness(8,0,0,0);save.IsDefault=true;AutomationProperties.SetAutomationId(save,"ProfileSave");row.Children.Add(save);body.Children.Add(row);
+   var footer=new DockPanel {Margin=new Thickness(0,6,0,0)};
+   if(!add){
+    var remove=Btn(Loc.T("Удалить"),async ()=>{
+     if(state.Profiles.Count<=1)return;
+     if(!Ask(Loc.T("Удалить профиль"),String.Format(Loc.T("Удалить профиль «{0}»? Все его назначения клавиш будут удалены."),edited.Name),Loc.T("Удалить"),dialog))return;
+     if(!RemoveProfile(edited))return;
+     dialog.IsEnabled=false;var error=await CommitProfileChange();if(!dialog.IsVisible)return;dialog.IsEnabled=true;
+     if(error!=null){feedback.Text=Loc.T("Не удалось сохранить: ")+error.Message;return;}dialog.Close();
+    });
+    remove.Height=30;remove.IsEnabled=state.Profiles.Count>1;
+    remove.ToolTip=state.Profiles.Count>1?Loc.T("Удалить профиль"):Loc.T("Нельзя удалить последний профиль");
+    DockPanel.SetDock(remove,Dock.Left);footer.Children.Add(remove);
+   }
+   var row=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+   var cancel=Btn(Loc.T("Отмена"),()=>dialog.Close());cancel.Height=30;row.Children.Add(cancel);save.Height=30;save.Margin=new Thickness(8,0,0,0);save.IsDefault=true;AutomationProperties.SetAutomationId(save,"ProfileSave");row.Children.Add(save);
+   DockPanel.SetDock(row,Dock.Right);footer.Children.Add(row);body.Children.Add(footer);
    dialog.ContentRendered+=(s,e)=>{input.Focus();input.SelectAll();};return dialog;
   }
   void ShowRecipes(bool assign) {
