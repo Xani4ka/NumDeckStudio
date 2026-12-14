@@ -855,7 +855,7 @@ namespace NumDeck {
      var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(surface));using(var fs=File.Create(args[1]))png.Save(fs);return;
     }
     StartHidden(app,studio);listener=ListenForActivation(studio,activate);app.Run();
-   }catch(Exception ex){if(test||render) {File.WriteAllText(args[1]+".error.txt",ex.ToString());Environment.ExitCode=1;} else StartupProblem(ex.Message);}
+   }catch(Exception ex){if(test||render) {File.WriteAllText(args[1]+".error.txt",ex.ToString());Environment.ExitCode=1;} else {try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(config),"last-error.log"),DateTime.Now.ToString("s")+"\r\n"+ex);}catch{}StartupProblem(ex.Message);}}
    finally {if(listener!=null)listener.Unregister(null);if(activate!=null)activate.Dispose();if(lease!=null)lease.Dispose();if(test&&Directory.Exists(temp)){File.Delete(config+".previous");File.Delete(config);}if((test||render)&&Directory.Exists(temp))Directory.Delete(temp);}
   }
   static RegisteredWaitHandle ListenForActivation(Studio studio,EventWaitHandle activate){

@@ -48,6 +48,38 @@ func (s *state) event(kind, key uint16, value int32) string {
 }
 func read(path string) string { b, _ := os.ReadFile(path); return strings.TrimSpace(string(b)) }
 
+// Linux amd64/arm64 sysfs prints 64-bit words, most significant first.
+func keyCapabilities(bits string) (supported, keypad bool) {
+	words := strings.Fields(bits)
+	for key := range scan {
+		i := len(words) - 1 - int(key/64)
+		if i < 0 {
+			continue
+		}
+		word, err := strconv.ParseUint(words[i], 16, 64)
+		if err == nil && word&(uint64(1)<<(key%64)) != 0 {
+			supported = true
+			// Consumer controls can advertise KPPLUS and KPMINUS too.
+			// Only a numeric keypad interface should keep the session alive.
+			switch key {
+			case 71, 72, 73, 75, 76, 77, 79, 80, 81, 82:
+				return true, true
+			}
+		}
+	}
+	return supported, false
+}
+
+type inputNode struct {
+	file   *os.File
+	keypad bool
+}
+
+type inputFailure struct {
+	keypad bool
+	err    error
+}
+
 var vhci = regexp.MustCompile(`/vhci_hcd(?:\.[0-9]+)?/`)
 
 func parents(vid, pid string) []string {
@@ -161,7 +193,41 @@ func fixture() error {
 	}
 	return err
 }
+func checkInterfaces() error {
+	for _, test := range []struct {
+		bits              string
+		supported, keypad bool
+	}{
+		{"8000000000001000 0", true, true}, {"1 4000 0", true, false},
+		{"febeffdff3cfffff fffffffffffffffe", true, true},
+		{"267bfad9415fed 9e168000004400 10000002", true, false},
+		{"c000 10000000000000 0", false, false},
+		{"8000000 0 0", true, false}, {"1000", false, false}, {"invalid 0", false, false},
+	} {
+		if supported, keypad := keyCapabilities(test.bits); supported != test.supported || keypad != test.keypad {
+			return errors.New("keypad capability bitmap")
+		}
+	}
+	fail := make(chan inputFailure, 2)
+	fail <- inputFailure{false, io.ErrUnexpectedEOF}
+	fail <- inputFailure{true, io.EOF}
+	if monitor("/", fail, nil, nil) != io.EOF {
+		return errors.New("keypad loss with auxiliary interface")
+	}
+	tick := make(chan time.Time, 1)
+	tick <- time.Now()
+	if !os.IsNotExist(monitor("", nil, nil, tick)) {
+		return errors.New("missing input node")
+	}
+	return nil
+}
+
 func run(args []string) error {
+	if len(args) == 1 && (args[0] == "--test-packets" || args[0] == "--self-test") {
+		if err := checkInterfaces(); err != nil {
+			return err
+		}
+	}
 	if len(args) == 1 && args[0] == "--test-packets" {
 		return fixture()
 	}
@@ -214,10 +280,11 @@ func run(args []string) error {
 		return e
 	}
 	defer os.RemoveAll(tmp)
-	var fs []*os.File
+	var inputs []inputNode
+	var keypadPath string
 	defer func() {
-		for _, f := range fs {
-			f.Close()
+		for _, input := range inputs {
+			input.file.Close()
 		}
 	}()
 	stable := 0
@@ -225,14 +292,26 @@ func run(args []string) error {
 	for i := 0; i < 35; i++ {
 		entries, _ := filepath.Glob("/sys/class/input/event*")
 		var matching []string
+		keypadPath = ""
 		for _, entry := range entries {
 			r, _ := filepath.EvalSymlinks(entry)
-			if strings.HasPrefix(r, root+"/") {
-				matching = append(matching, entry)
+			if !strings.HasPrefix(r, root+"/") {
+				continue
 			}
+			supported, keypad := keyCapabilities(read(r + "/device/capabilities/key"))
+			if !supported {
+				continue
+			}
+			if keypad {
+				if keypadPath != "" {
+					return errors.New("ambiguous keypad interfaces")
+				}
+				keypadPath = r
+			}
+			matching = append(matching, r)
 		}
 		list := strings.Join(matching, ",")
-		if list != "" && list == previous {
+		if keypadPath != "" && list == previous {
 			stable++
 		} else {
 			stable = 0
@@ -247,29 +326,38 @@ func run(args []string) error {
 				if f == nil {
 					return errors.New("interface disappeared")
 				}
-				fs = append(fs, f)
+				inputs = append(inputs, inputNode{f, entry == keypadPath})
 			}
 			break
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if len(fs) == 0 {
-		return errors.New("no input interfaces")
+	if len(inputs) == 0 {
+		return errors.New("no keypad interface")
 	}
-	fail := make(chan error, len(fs))
+	fail := make(chan inputFailure, len(inputs))
 	messages := make(chan string, 32)
 	fmt.Println("READY 1")
-	for _, f := range fs {
-		go func(f *os.File) { fail <- consume(f, func(s string) { messages <- s }) }(f)
+	for _, input := range inputs {
+		go func(node inputNode) {
+			fail <- inputFailure{node.keypad, consume(node.file, func(s string) { messages <- s })}
+		}(input)
 	}
-	alive := len(fs)
+	check := time.NewTicker(time.Second)
+	defer check.Stop()
+	return monitor(keypadPath, fail, messages, check.C)
+}
+
+func monitor(keypadPath string, fail <-chan inputFailure, messages <-chan string, tick <-chan time.Time) error {
 	for {
 		select {
+		case <-tick:
+			if _, err := os.Stat(keypadPath); err != nil {
+				return err
+			}
 		case e := <-fail:
-			alive--
-			fmt.Fprintf(os.Stderr, "input interface closed: %v\n", e)
-			if alive == 0 || len(parents(args[1], args[2])) == 0 {
-				return e
+			if e.keypad {
+				return e.err
 			}
 		case s := <-messages:
 			if _, e := fmt.Println("RELEASE " + s); e != nil {

@@ -728,6 +728,14 @@
     "uk": "Не вдалося однозначно визначити прив’язаний блок. Інші пристрої не перемикалися.",
     "en": "Could not uniquely identify the paired keypad. No other devices were switched."
   },
+  "У этого USB-устройства есть другие функции. Выбери обычный режим, чтобы они работали в Windows.": {
+    "uk": "Цей USB-пристрій має інші функції. Вибери звичайний режим, щоб вони працювали у Windows.",
+    "en": "This USB device has other functions. Choose normal mode to keep them working in Windows."
+  },
+  "Повреждены привязки NumPad.": {
+    "uk": "Пошкоджено прив’язки NumPad.",
+    "en": "The saved NumPad bindings are corrupted."
+  },
   "Не готов компонент чтения клавиш WSL. Проверь комплект bridge и доступность WSL 2.": {
     "uk": "Компонент читання клавіш WSL не готовий. Перевір файли bridge і доступність WSL 2.",
     "en": "The WSL key reader is not ready. Check the bridge files and WSL 2 availability."

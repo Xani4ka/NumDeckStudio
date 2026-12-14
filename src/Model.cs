@@ -58,6 +58,14 @@ namespace NumDeck {
     public Profile() { Slots=new Dictionary<string,Slot>(); }
     public Profile(string name,string icon,string color):this() {Name=name; Icon=icon; Color=color;}
   }
+  public sealed class PadBinding {
+    public string Path {get;set;}
+    public bool ExclusivePad {get;set;}
+    public Dictionary<string,string> PadKeys {get;set;}
+    public PadBinding() {PadKeys=new Dictionary<string,string>();}
+    public PadBinding(string path,Dictionary<string,string> keys,bool exclusive) {Path=path;ExclusivePad=exclusive;PadKeys=keys==null?null:new Dictionary<string,string>(keys);}
+    internal PadBinding Copy(){return new PadBinding(Path,PadKeys,ExclusivePad);}
+  }
   public sealed class DockPreference {
     internal DockPreference Copy(){return new DockPreference(Side,Width,Height);}
     public string Side {get;set;}
@@ -76,13 +84,16 @@ namespace NumDeck {
     public string PadPath {get;set;}
     public bool ExclusivePad {get;set;}
     public Dictionary<string,string> PadKeys {get;set;}
+    // The legacy fields above remain the active binding. Only inactive maps are archived.
+    public List<PadBinding> PadBindings {get;set;}
     public int Layout {get;set;}
     public int Active {get;set;}
     public List<Profile> Profiles {get;set;}
-    public StudioState() { Profiles=new List<Profile>(); Scenarios=new List<SavedScenario>(); JournalDock=new DockPreference("Bottom",245,146); ActionsDock=new DockPreference("Right",320,248); InspectorDock=new DockPreference("Bottom",332,224); }
+    public StudioState() { Profiles=new List<Profile>(); Scenarios=new List<SavedScenario>(); PadBindings=new List<PadBinding>(); JournalDock=new DockPreference("Bottom",245,146); ActionsDock=new DockPreference("Right",320,248); InspectorDock=new DockPreference("Bottom",332,224); }
     internal StudioState Copy() {
       return new StudioState {
         ExclusivePad=ExclusivePad,PadPath=PadPath,PadKeys=PadKeys==null?null:new Dictionary<string,string>(PadKeys),Layout=Layout,Active=Active,ActiveScenario=ActiveScenario,
+        PadBindings=PadBindings.Select(p=>p.Copy()).ToList(),
         ProfileCardView=ProfileCardView,JournalDock=JournalDock.Copy(),ActionsDock=ActionsDock.Copy(),
         InspectorDock=InspectorDock.Copy(),
         Profiles=Profiles.Select(p=>new Profile(p.Name,p.Icon,p.Color) {
@@ -90,6 +101,18 @@ namespace NumDeck {
         }).ToList(),
         Scenarios=Scenarios.Select(s=>new SavedScenario {Id=s.Id,ScheduleTime=s.ScheduleTime,ScheduleDays=s.ScheduleDays,ScheduleLast=s.ScheduleLast,Content=s.Content.Copy()}).ToList()
       };
+    }
+    internal PadBinding ActivePad(){return new PadBinding(PadPath,PadKeys,ExclusivePad);}
+    internal PadBinding FindPad(string path){
+      if(String.IsNullOrEmpty(path))return null;
+      if(String.Equals(path,PadPath,StringComparison.OrdinalIgnoreCase))return ActivePad();
+      var saved=PadBindings.FirstOrDefault(p=>String.Equals(p.Path,path,StringComparison.OrdinalIgnoreCase));
+      return saved==null?null:saved.Copy();
+    }
+    internal void SelectPad(PadBinding next){
+      PadBindings.RemoveAll(p=>String.Equals(p.Path,next.Path,StringComparison.OrdinalIgnoreCase));
+      if(!String.IsNullOrEmpty(PadPath)&&PadKeys!=null&&!String.Equals(PadPath,next.Path,StringComparison.OrdinalIgnoreCase))PadBindings.Add(ActivePad());
+      PadPath=next.Path;PadKeys=next.PadKeys;ExclusivePad=next.ExclusivePad;
     }
     internal void SelectStartupProfile(){int pinned=Profiles.FindIndex(p=>p.OpenOnStartup);if(pinned>=0)Active=pinned;}
     public static StudioState Fresh() { return new StudioState { Profiles=new List<Profile> {
@@ -117,6 +140,9 @@ namespace NumDeck {
         throw new InvalidDataException(Loc.T("Нет профилей или повреждены назначения."));
       if(value.Scenarios==null)value.Scenarios=new List<SavedScenario>();
       if(value.Scenarios.Any(x=>x==null||String.IsNullOrWhiteSpace(x.Id)||x.Content==null||x.Content.Steps==null||x.Content.Steps.Any(a=>a==null))||value.Scenarios.Select(x=>x.Id).Distinct().Count()!=value.Scenarios.Count)throw new InvalidDataException(Loc.T("Повреждена библиотека сценариев."));
+      if(value.PadBindings==null)value.PadBindings=new List<PadBinding>();
+      if(value.PadBindings.Any(x=>x==null||String.IsNullOrWhiteSpace(x.Path)||x.PadKeys==null)||value.PadBindings.Select(x=>x.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=value.PadBindings.Count)throw new InvalidDataException(Loc.T("Повреждены привязки NumPad."));
+      value.PadBindings.RemoveAll(p=>String.Equals(p.Path,value.PadPath,StringComparison.OrdinalIgnoreCase));
       value.Layout=value.Layout==1?1:0;
       if(value.Active<0 || value.Active>=value.Profiles.Count) value.Active=0;
       return value;

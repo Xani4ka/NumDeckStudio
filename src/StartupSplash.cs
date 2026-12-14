@@ -62,7 +62,7 @@ namespace NumDeck {
      app.MainWindow=studio.Window;committed=true;app.ShutdownMode=ShutdownMode.OnMainWindowClose;
      if(!splash.IsVisible||splash.WindowState==WindowState.Minimized){splash.Close();return;}
      EventHandler shown=null;shown=(sender,args)=>{studio.Window.ContentRendered-=shown;if(!closed)splash.Close();};studio.Window.ContentRendered+=shown;studio.Window.Show();
-    }catch(Exception ex){Environment.ExitCode=1;committed=true;if(!closed)splash.Close();try{failed(ex.Message);}finally{app.Shutdown(1);}}
+    }catch(Exception ex){Environment.ExitCode=1;committed=true;try{System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"last-error.log"),DateTime.Now.ToString("s")+"\r\n"+ex);}catch{}if(!closed)splash.Close();try{failed(ex.Message);}finally{app.Shutdown(1);}}
    };
    splash.ContentRendered+=first;app.Run(splash);
   }
