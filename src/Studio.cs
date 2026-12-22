@@ -575,7 +575,7 @@ namespace NumDeck {
     if(runs.Count==1)DrawAfterRun(false);status.Text=Loc.T("Проверка сценария…");
     var deferred=new HashSet<int>();BlockLogic.Plan plan;var error=LogicError(slot,steps,out plan)??await Task.Run(()=>ValidateRun(steps,profileNames,token,deferred),token);
     token.ThrowIfCancellationRequested();
-    if(error!=null){status.Text=error;LogLine(error);if(physical)TrayNotice(error);else Notify(Loc.T("Проверь сценарий"),error);return;}
+    if(error!=null){status.Text=error;LogLine(error);if(physical)RunNotice(error);else Notify(Loc.T("Проверь сценарий"),error);return;}
     bool input=steps.Any(s=>Catalog.SendsKeys(s.Id));
     string safety=input&&!physical?Loc.T("Перед первым шагом ввода будет 4 секунды, чтобы переключиться в нужное окно. Если фокус уйдёт с него, следующий шаг ввода не сработает.\n\n"):"";
     int commandCount=steps.Count(s=>CommandActions.IsCommand(s.Id));
@@ -595,6 +595,7 @@ namespace NumDeck {
      bool sends=Catalog.SendsKeys(step.Id);
      if(sends) {
       if(!physical&&target==IntPtr.Zero)target=await PickInputWindow(token);
+      await WaitForModifiers(MacroKeys.ModifiersReleased,ModifierWaitMs,token);
       EnsureInputTarget(target,localModifier&&window.IsActive&&window.IsEnabled&&padDialog==null?editorTarget:IntPtr.Zero);
      }
      status.Text=Loc.T("Шаг ")+currentIndex+Loc.T(" из ")+steps.Count+"…";
@@ -610,7 +611,7 @@ namespace NumDeck {
    } catch(OperationCanceledException) {
     LogLine(Loc.T("Остановлено пользователем."));status.Text=Loc.T("Остановлено после шагов: ")+done+Loc.T(" из ")+steps.Count+".";
    } catch(Exception ex) {
-    LogLine(Loc.T("Ошибка: ")+ex.Message);status.Text=Loc.T("Шаг ")+Math.Max(1,currentIndex)+": "+ex.Message;if(physical)TrayNotice(status.Text);
+    LogLine(Loc.T("Ошибка: ")+ex.Message);status.Text=Loc.T("Шаг ")+Math.Max(1,currentIndex)+": "+ex.Message;if(physical)RunNotice(status.Text);
    } finally {
     EndRun(run);if(!closeApproved&&!running)DrawAfterRun(true);
    }
@@ -834,7 +835,7 @@ namespace NumDeck {
      if(bridgeTest){Studio.WaitForTest(studio.VerifyWslPipe());File.WriteAllText(args[1],"PASS: isolated WSL fixture -> evdev packet decoder -> Windows pipe -> active-profile actions (all 23 external keys), no hardware transfer or user settings.");return;}
      studio.VerifyLocalization();StartupSplash.VerifyMotion();SelfTest(studio);
      File.WriteAllText(Path.ChangeExtension(args[1],"layout.txt"),studio.VerifyVisualLayouts());
-     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyAuditFixes();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyPadMethod();studio.VerifyConcurrentRuns();studio.VerifyErrorGuard();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
+     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyAuditFixes();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyPadMethod();studio.VerifyConcurrentRuns();studio.VerifyRunNotices();studio.VerifyErrorGuard();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
      File.WriteAllText(args[1],"PASS: WPF layouts and docking, independent canvas, scenario refs and 1001-item storage, tile move/cut/copy/paste/delete, library search/paging, art round-trip, stale references, instance lock, background saves, editor undo/redo, tile action presets, script execution and utilities, key sequence guards and validation.");return;
     }
     if(render) {
