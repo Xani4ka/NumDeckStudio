@@ -835,19 +835,20 @@ namespace NumDeck {
      if(bridgeTest){Studio.WaitForTest(studio.VerifyWslPipe());File.WriteAllText(args[1],"PASS: isolated WSL fixture -> evdev packet decoder -> Windows pipe -> active-profile actions (all 23 external keys), no hardware transfer or user settings.");return;}
      studio.VerifyLocalization();StartupSplash.VerifyMotion();SelfTest(studio);
      File.WriteAllText(Path.ChangeExtension(args[1],"layout.txt"),studio.VerifyVisualLayouts());
-     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyAuditFixes();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
+     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyAuditFixes();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyPadMethod();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
      File.WriteAllText(args[1],"PASS: WPF layouts and docking, independent canvas, scenario refs and 1001-item storage, tile move/cut/copy/paste/delete, library search/paging, art round-trip, stale references, instance lock, background saves, editor undo/redo, tile action presets, script execution and utilities, key sequence guards and validation.");return;
     }
     if(render) {
      if(args[0]!="--render")studio.SetupWorkspacePreview(args[0]);
      bool compact=args[0].StartsWith("--render-compact",StringComparison.Ordinal);int width=compact?760:920,height=compact?586:824;
      bool dialog=args[0]=="--render-dialog";if(dialog){width=457;height=309;}
+     bool method=args[0].StartsWith("--render-pad-method",StringComparison.Ordinal);if(method){width=470;height=430;}
      bool library=args[0]=="--render-library";if(library){width=535;height=608;}
      bool recorder=args[0]=="--render-recorder";if(recorder){width=510;height=334;}
      bool code=args[0]=="--render-code";if(code){width=720;height=520;}
      bool splash=args[0]=="--render-splash";if(splash){width=480;height=220;}
      bool art=args[0]=="--render-art"||args[0]=="--render-art-editor";bool framing=args[0]=="--render-art-editor";if(art)width=framing?484:464;
-     var content=art?studio.ArtWindowPreview(framing):splash?(FrameworkElement)StartupSplash.Create().Content:dialog?studio.ProfileDialogPreview():library?studio.ScenarioLibraryPreview():recorder?studio.KeyRecorderPreview():code?studio.CodeEditorPreview():(FrameworkElement)studio.Window.Content;content.Width=width;if(art){content.Measure(new Size(width,Double.PositiveInfinity));height=(int)Math.Ceiling(content.DesiredSize.Height);}content.Height=height;
+     var content=art?studio.ArtWindowPreview(framing):splash?(FrameworkElement)StartupSplash.Create().Content:dialog?studio.ProfileDialogPreview():method?studio.PadMethodPreview(!args[0].EndsWith("-wsl")):library?studio.ScenarioLibraryPreview():recorder?studio.KeyRecorderPreview():code?studio.CodeEditorPreview():(FrameworkElement)studio.Window.Content;content.Width=width;if(art){content.Measure(new Size(width,Double.PositiveInfinity));height=(int)Math.Ceiling(content.DesiredSize.Height);}content.Height=height;
      content.Measure(new Size(width,height));content.Arrange(new Rect(0,0,width,height));content.UpdateLayout();
      if(args[0].EndsWith("-outlier")){studio.PreviewArrange();content.UpdateLayout();}
      if(args[0]=="--render-popup"||args[0].EndsWith("-settings-menu")){studio.PutChoicePreview(args[0].EndsWith("-settings-menu"));content.UpdateLayout();}

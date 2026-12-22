@@ -83,6 +83,8 @@ namespace NumDeck {
     public string ActiveScenario {get;set;}
     public string PadPath {get;set;}
     public bool ExclusivePad {get;set;}
+    // False keeps the WSL bridge used by existing installations.
+    public bool PadWithoutWsl {get;set;}
     public Dictionary<string,string> PadKeys {get;set;}
     // The legacy fields above remain the active binding. Only inactive maps are archived.
     public List<PadBinding> PadBindings {get;set;}
@@ -92,7 +94,7 @@ namespace NumDeck {
     public StudioState() { Profiles=new List<Profile>(); Scenarios=new List<SavedScenario>(); PadBindings=new List<PadBinding>(); JournalDock=new DockPreference("Bottom",245,146); ActionsDock=new DockPreference("Right",320,248); InspectorDock=new DockPreference("Bottom",332,224); }
     internal StudioState Copy() {
       return new StudioState {
-        ExclusivePad=ExclusivePad,PadPath=PadPath,PadKeys=PadKeys==null?null:new Dictionary<string,string>(PadKeys),Layout=Layout,Active=Active,ActiveScenario=ActiveScenario,
+        ExclusivePad=ExclusivePad,PadWithoutWsl=PadWithoutWsl,PadPath=PadPath,PadKeys=PadKeys==null?null:new Dictionary<string,string>(PadKeys),Layout=Layout,Active=Active,ActiveScenario=ActiveScenario,
         PadBindings=PadBindings.Select(p=>p.Copy()).ToList(),
         ProfileCardView=ProfileCardView,JournalDock=JournalDock.Copy(),ActionsDock=ActionsDock.Copy(),
         InspectorDock=InspectorDock.Copy(),

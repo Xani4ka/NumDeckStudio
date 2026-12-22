@@ -66,7 +66,7 @@ namespace NumDeck {
     Get<Border>("LogonOffer").Visibility=Visibility.Collapsed;
    }catch(Exception){LogonError();}
   }
-  Choice[] SettingsChoices(bool enabled){return new[]{new Choice(Loc.T("Автозапуск при входе"),null,enabled,()=>ApplyLogonChoice(!enabled)),new Choice(Loc.T("Язык"),null,false,ChooseLanguage),new Choice(Loc.T("Настроить NumPad"),null,false,OpenPadWizard)};}
+  Choice[] SettingsChoices(bool enabled){return new[]{new Choice(Loc.T("Автозапуск при входе"),null,enabled,()=>ApplyLogonChoice(!enabled)),new Choice(Loc.T("Язык"),null,false,ChooseLanguage),new Choice(Loc.T("Настроить NumPad"),null,false,OpenPadWizard),new Choice(Loc.T("Подключение NumPad"),null,false,OpenPadMethod)};}
   void OpenLogonSettings(){try{bool enabled=LogonStart.Registered(logonKey);
    ShowChoices(Get<Button>("AppSettings"),SettingsChoices(enabled),220,compactLabels:true);
    }catch(Exception){LogonError();}}
@@ -165,6 +165,7 @@ namespace NumDeck {
     var binding=new Slot {Title=Loc.T("Тест внешней 5")};binding.Steps.Add(new Step("delay","0"));Profile.Slots["5"]=binding;Changed();FlushForTest();
     var alt=new SavedScenario("hold-test");state.Scenarios.Add(alt);SaveHold("5",alt.Id,500);Check(GestureSlot(binding,499)==binding&&GestureSlot(binding,500)==alt.Content&&ScenarioUsers(alt)>0,"exclusive tap/hold at threshold");FlushForTest();
     var restored=Store.Load(settings);Check(restored.Profiles[restored.Active].Slots["5"].HoldScenario==alt.Id&&restored.Profiles[restored.Active].Slots["5"].HoldMs==500,"hold config persists");Check(restored.Active==state.Active&&restored.Layout==1&&restored.PadPath==state.PadPath&&restored.PadKeys.Count==state.PadKeys.Count&&restored.Profiles[restored.Active].Slots["5"].Steps[0].Id=="delay","last profile, device, map and binding survive restart");
+    Check(!restored.PadWithoutWsl&&!new StudioState().PadWithoutWsl,"existing settings keep the WSL bridge");restored.PadWithoutWsl=true;Check(restored.Copy().PadWithoutWsl,"connection method survives a copy");Store.Save(settings,restored);restored=Store.Load(settings);Check(restored.PadWithoutWsl,"connection method survives restart");
     restored.SelectPad(new PadBinding());
     Check(restored.PadPath==null&&restored.PadBindings.Count==2,"disable keeps learned maps without an active device");
     restored.SelectPad(restored.FindPad("second-device"));

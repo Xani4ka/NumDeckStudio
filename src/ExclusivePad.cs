@@ -5,13 +5,15 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 
 namespace NumDeck {
  internal sealed partial class Studio {
   sealed class PadSession:IDisposable {
    internal readonly Guid Id=Guid.NewGuid();internal readonly EventWaitHandle Stop;
    internal readonly TaskCompletionSource<bool> Startup=new TaskCompletionSource<bool>();
-   internal bool Ready,Stopping;internal string Error,Reason;
+   internal bool Ready,Stopping,Switching,Pairing;internal string Error,Reason;
    internal PadSession(){Stop=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\NumDeckUsbStop-"+Id.ToString("N"));}
    internal void RequestStop(){Stopping=true;Stop.Set();}
    public void Dispose(){Stop.Dispose();}
@@ -22,7 +24,7 @@ namespace NumDeck {
   static bool IsTransientBridgeReason(string reason){
    if(String.IsNullOrEmpty(reason))return true;
    switch(reason){
-    case "READER_DISCONNECTED":case "ATTACH_FAILED":case "READER_TIMEOUT":case "PAD_MISSING":case "WSL_PREFLIGHT":case "USB_SETUP_FAILED":case "START_READER":case "USB_STATE":return true;
+    case "READER_DISCONNECTED":case "ATTACH_FAILED":case "READER_TIMEOUT":case "PAD_MISSING":case "WSL_PREFLIGHT":case "USB_SETUP_FAILED":case "START_READER":case "USB_STATE":case "NO_SERVICE":case "IMPORT_REFUSED":case "USB_REQUEST":return true;
     default:return false;
    }
   }
@@ -78,6 +80,9 @@ namespace NumDeck {
     case "READER_TIMEOUT":return Loc.T("WSL не успел открыть клавиши. Выполняется возврат NumPad в Windows.");
     case "ATTACH_FAILED":return Loc.T("Не удалось передать NumPad в WSL. Проверь, не отключён ли блок.");
     case "BAD_FRAME":return Loc.T("Мост передал неизвестное сообщение. Сеанс остановлен.");
+    case "NO_SERVICE":return Loc.T("Служба usbipd не отвечает. Проверь, что usbipd-win установлен и запущен.");
+    case "IMPORT_REFUSED":return Loc.T("usbipd не передал NumPad. Возможно, блок ещё занят.");
+    case "NO_KEYPAD":case "USB_REQUEST":return Loc.T("Не удалось прочитать клавиши NumPad без WSL. Можно выбрать подключение через WSL в настройках.");
     case "NO_USBIPD":return Loc.T("Не установлен usbipd-win.");
     case "PAD_MISSING":case "IDENTITY_CHANGED":case "AMBIGUOUS":return Loc.T("Не удалось однозначно определить привязанный блок. Другие устройства не переключались.");
     case "SHARED_USB":return Loc.T("У этого USB-устройства есть другие функции. Выбери обычный режим, чтобы они работали в Windows.");
@@ -107,34 +112,37 @@ namespace NumDeck {
    if(exclusive!=null||closing||exitResident||!target.ExclusivePad||String.IsNullOrEmpty(target.Path))return;
    CancelExclusiveRetry();
    string unsupported=UnsupportedBindings(target.PadKeys);if(unsupported!=null){lastPadError=unsupported;status.Text=unsupported;TrayNotice(unsupported);return;}
-   var session=new PadSession();lastPadError=null;exclusive=session;heldPad.Clear();status.Text=Loc.T("Подключение NumPad в режиме «Только макросы»…");
+   var session=new PadSession{Pairing=allowBind};lastPadError=null;exclusive=session;heldPad.Clear();status.Text=Loc.T("Подключение NumPad в режиме «Только макросы»…");
    if(!allowBind)BoundAutomaticStart(session);
    bool wasReady=false;bool userStopped=false;
+   Action<string> receive=line=>{
+    if(line.StartsWith("ERROR ",StringComparison.Ordinal)){session.Reason=line.Substring(6);session.Error=BridgeError(session.Reason);session.RequestStop();return;}
+    if(session.Stopping||closing||exitResident)return;
+    if(!session.Ready&&line=="READY 1"){
+     session.Ready=true;wasReady=true;exclusiveRetryCount=0;lastPadError=null;
+     if(pending!=null){ApplyPad(pending);SetRegistration();}
+     PadStatus();session.Startup.TrySetResult(true);return;
+    }
+    if(session.Ready)ReceiveBridgeKey(line);
+   };
+   Action<string> note=text=>window.Dispatcher.BeginInvoke(new Action(()=>{if(journalEnabled)LogLine("Bridge: "+text);}));
    try {
     do{var failure=await FlushAsync();if(failure!=null)throw failure;}while(dirty);
-    string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"bridge","Start-ExclusivePad.ps1");if(!File.Exists(script))throw new FileNotFoundException(Loc.T("Не найден компонент bridge."));
-    var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+CommandActions.QuoteArgument(script)+" -Session "+session.Id.ToString("D")+" -EditorPid "+selfProcess+(allowBind?" -AllowBind":"")) {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
     if(session.Stopping||closing||exitResident)return;
-    info.EnvironmentVariables["NUMDECK_PAIRED_PATH"]=target.Path;
-    using(var child=Process.Start(info)){
-     child.ErrorDataReceived+=(s,e)=>{if(!String.IsNullOrWhiteSpace(e.Data))window.Dispatcher.BeginInvoke(new Action(()=>{if(journalEnabled)LogLine("Bridge: "+e.Data.Trim());}));};child.BeginErrorReadLine();string line;
-     while((line=await child.StandardOutput.ReadLineAsync())!=null){
-      if(line.StartsWith("ERROR ",StringComparison.Ordinal)){session.Reason=line.Substring(6);session.Error=BridgeError(session.Reason);session.RequestStop();continue;}
-      if(session.Stopping||closing||exitResident)continue;
-      if(!session.Ready&&line=="READY 1"){
-       session.Ready=true;wasReady=true;exclusiveRetryCount=0;lastPadError=null;
-       if(pending!=null){ApplyPad(pending);SetRegistration();}
-       PadStatus();session.Startup.TrySetResult(true);continue;
-      }
-      if(session.Ready)ReceiveBridgeKey(line);
-     }
-     userStopped=session.Stopping&&session.Error==null;
-     if(!session.Stopping&&session.Error==null)session.Error=Loc.T("Соединение с NumPad завершено.");
-    }
+    if(state.PadWithoutWsl){
+     // Queued lines run before this continuation, so a final error always follows the last key.
+     string reason=await Task.Factory.StartNew(()=>DirectPad.Run(target.Path,allowBind,session.Stop,line=>window.Dispatcher.BeginInvoke(receive,line),note),CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+     if(reason!=null&&!session.Stopping)receive("ERROR "+reason);
+    }else await RunWslBridge(session,target.Path,allowBind,receive,note);
+    userStopped=session.Stopping&&session.Error==null;
+    if(!session.Stopping&&session.Error==null)session.Error=Loc.T("Соединение с NumPad завершено.");
    }catch(Exception e){session.Error=e.Message;}finally{
     session.Dispose();exclusive=null;heldPad.Clear();if(padProbe!=null)padProbe(null);
     session.Startup.TrySetResult(false);
-    if(!exitResident&&!closing){
+    if(session.Switching&&!exitResident&&!closing){
+     SetRegistration();
+     if(pending!=null&&!session.Ready)BeginExclusive(pending);else ScheduleExclusiveReconnect(200,true);
+    }else if(!exitResident&&!closing){
      bool canRetry=!userStopped&&state.ExclusivePad&&String.Equals(state.PadPath,target.Path,StringComparison.OrdinalIgnoreCase)&&padDialog==null&&training==null&&IsTransientBridgeReason(session.Reason);
      bool notifyNow=wasReady||exclusiveRetryCount==0;
      if(wasReady)exclusiveRetryCount=0;
@@ -149,6 +157,56 @@ namespace NumDeck {
     }
    }
   }
+  async Task RunWslBridge(PadSession session,string path,bool allowBind,Action<string> receive,Action<string> note){
+   string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"bridge","Start-ExclusivePad.ps1");if(!File.Exists(script))throw new FileNotFoundException(Loc.T("Не найден компонент bridge."));
+   var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+CommandActions.QuoteArgument(script)+" -Session "+session.Id.ToString("D")+" -EditorPid "+selfProcess+(allowBind?" -AllowBind":"")) {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+   info.EnvironmentVariables["NUMDECK_PAIRED_PATH"]=path;
+   using(var child=Process.Start(info)){
+    child.ErrorDataReceived+=(s,e)=>{if(!String.IsNullOrWhiteSpace(e.Data))note(e.Data.Trim());};child.BeginErrorReadLine();string line;
+    while((line=await child.StandardOutput.ReadLineAsync())!=null)receive(line);
+   }
+  }
+  // Choosing a method also turns on macros-only mode; the saved mode changes only after READY.
+  void SetPadMethod(bool withoutWsl){
+   bool changed=state.PadWithoutWsl!=withoutWsl;
+   if(changed){state.PadWithoutWsl=withoutWsl;Changed();}
+   if(String.IsNullOrEmpty(state.PadPath)&&exclusive==null){OpenPadWizard();return;}
+   if(exclusive!=null){
+    if(!changed&&!exclusive.Stopping)return;
+    if(!exclusive.Pairing||exclusive.Ready)state.ExclusivePad=true;
+    exclusive.Switching=true;exclusive.RequestStop();Changed();status.Text=Loc.T("Меняю способ подключения NumPad…");
+   }else{var target=state.ActivePad();target.ExclusivePad=true;BeginExclusive(target);}
+  }
+  void UseOrdinaryPad(){if(exclusive==null&&!state.ExclusivePad)return;bool active=exclusive!=null;if(active)exclusive.Switching=false;StopExclusive();if(!active){lastPadError=null;SetRegistration();}}
+  internal void VerifyPadMethod(){
+   string path=state.PadPath;bool mode=state.ExclusivePad,method=state.PadWithoutWsl;
+   try{
+    state.PadPath="diagnostic-device";state.ExclusivePad=false;state.PadWithoutWsl=false;SetPadMethod(true);
+    var session=exclusive;Check(session!=null&&session.Pairing&&state.PadWithoutWsl&&!state.ExclusivePad,"choosing a method starts macros-only mode from ordinary mode");
+    session.RequestStop();var clock=Stopwatch.StartNew();
+    while(exclusive!=null&&clock.ElapsedMilliseconds<10000)WaitForTest(Task.Delay(20));
+    Check(exclusive==null&&!state.ExclusivePad,"failed connection leaves the saved mode unchanged");
+    state.ExclusivePad=true;UseOrdinaryPad();Check(!state.ExclusivePad&&exclusiveRetry==null,"ordinary mode can be chosen in the same window");
+   }finally{CancelExclusiveRetry();state.PadPath=path;state.ExclusivePad=mode;state.PadWithoutWsl=method;Changed();FlushForTest();}
+  }
+  Window BuildPadMethodDialog(){
+   var parts=TupleDialog(Loc.T("Подключение NumPad"),470,430);var dialog=parts.Item1;var body=parts.Item2;
+   var hint=Wrap(Loc.T("Выбери, как работает NumPad. Подключение начнётся сразу. В первый раз Windows может запросить права администратора."),12,Dim);hint.Margin=new Thickness(0,0,0,12);body.Children.Add(hint);
+   bool isolated=state.ExclusivePad||exclusive!=null&&!exclusive.Stopping;
+   Action<bool,Action,string,string> add=(active,select,title,text)=>{
+    var box=new StackPanel{Margin=new Thickness(2)};var head=new StackPanel{Orientation=Orientation.Horizontal};
+    var dot=Text(active?"●":"○",12,active?Accent:Dim,true);dot.Margin=new Thickness(0,0,6,0);head.Children.Add(dot);head.Children.Add(Text(title,13,Ink,true));box.Children.Add(head);
+    var note=Wrap(text,11,Dim);note.Margin=new Thickness(0,4,0,0);box.Children.Add(note);
+    var button=Btn(box,()=>{dialog.Close();select();});button.Height=Double.NaN;button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Padding=new Thickness(10,8,10,8);button.Margin=new Thickness(0,0,0,8);
+    button.Background=B(active?"#303741":"#282828");button.BorderBrush=B(active?Accent:Line);System.Windows.Automation.AutomationProperties.SetName(button,title);body.Children.Add(button);
+   };
+   add(isolated&&state.PadWithoutWsl,()=>SetPadMethod(true),Loc.T("Без WSL (новый способ)"),Loc.T("Только макросы, цифры не печатаются. Быстро, не запускает Ubuntu. Нужен только usbipd-win."));
+   add(isolated&&!state.PadWithoutWsl,()=>SetPadMethod(false),Loc.T("Через WSL"),Loc.T("Только макросы, цифры не печатаются. Нужны usbipd-win и WSL 2. Подключается дольше и занимает больше памяти."));
+   add(!isolated,UseOrdinaryPad,Loc.T("Обычный режим"),Loc.T("Макросы работают, но исходные цифры также попадают в активное окно."));
+   return dialog;
+  }
+  void OpenPadMethod(){BuildPadMethodDialog().ShowDialog();}
+  internal FrameworkElement PadMethodPreview(bool direct){state.PadWithoutWsl=direct;state.ExclusivePad=true;return (FrameworkElement)BuildPadMethodDialog().Content;}
   void ReceiveBridgeKey(string frame){
    uint elapsed;string id=SlotFromBridge(frame,state.PadKeys,out elapsed);
    if(padProbe!=null){if(id!=null)padProbe(id);return;}
@@ -169,6 +227,6 @@ namespace NumDeck {
    }
   }
   void StopExclusive(){CancelExclusiveRetry();exclusiveRetryCount=0;state.ExclusivePad=false;Changed();if(exclusive!=null)exclusive.RequestStop();status.Text=Loc.T("Возвращаю NumPad в обычный режим Windows…");}
-  internal static void VerifyBridgeFrames(){var m=StandardPad();foreach(var pair in m)Check(SlotFromBridge("RELEASE "+pair.Key,m)==pair.Value,"physical bridge mapping");Check(SlotFromBridge("RELEASE SZZ:0",m)==null&&SlotFromBridge("RELEASE S4C:0 extra",m)==null&&SlotFromBridge("READY 1",m)==null,"bridge ignores non-key frames");Check(IsTransientBridgeReason("READER_DISCONNECTED")&&IsTransientBridgeReason("ATTACH_FAILED")&&IsTransientBridgeReason("READER_TIMEOUT")&&IsTransientBridgeReason("PAD_MISSING")&&IsTransientBridgeReason(null)&&!IsTransientBridgeReason("BIND_REQUIRED")&&!IsTransientBridgeReason("BUSY")&&!IsTransientBridgeReason("NO_USBIPD")&&!IsTransientBridgeReason("BAD_FRAME"),"exclusive bridge transient error classification");Check(ExclusiveRetryDelayMs(0)==2000&&ExclusiveRetryDelayMs(4)==30000&&ExclusiveRetryDelayMs(99)==30000,"exclusive bridge reconnect backoff");}
+  internal static void VerifyBridgeFrames(){var m=StandardPad();foreach(var pair in m)Check(SlotFromBridge("RELEASE "+pair.Key,m)==pair.Value,"physical bridge mapping");Check(SlotFromBridge("RELEASE SZZ:0",m)==null&&SlotFromBridge("RELEASE S4C:0 extra",m)==null&&SlotFromBridge("READY 1",m)==null,"bridge ignores non-key frames");Check(IsTransientBridgeReason("READER_DISCONNECTED")&&IsTransientBridgeReason("ATTACH_FAILED")&&IsTransientBridgeReason("READER_TIMEOUT")&&IsTransientBridgeReason("PAD_MISSING")&&IsTransientBridgeReason(null)&&!IsTransientBridgeReason("BIND_REQUIRED")&&!IsTransientBridgeReason("BUSY")&&!IsTransientBridgeReason("NO_USBIPD")&&!IsTransientBridgeReason("BAD_FRAME"),"exclusive bridge transient error classification");DirectPadTest.Run();Check(ExclusiveRetryDelayMs(0)==2000&&ExclusiveRetryDelayMs(4)==30000&&ExclusiveRetryDelayMs(99)==30000,"exclusive bridge reconnect backoff");}
  }
 }

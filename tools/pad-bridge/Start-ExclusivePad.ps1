@@ -23,6 +23,21 @@ function Confirm-PadTarget {
  if($atBus[0].ClientIPAddress){throw 'BUSY'}
  return $atBus[0]
 }
+# Container tools terminate their own distributions on start/stop, which would kill the reader.
+# Prefer the user's default distribution, then any other WSL 2 one; empty means the WSL default.
+function Select-BridgeDistro($defaultId,$items){
+ $usable=@($items | Where-Object {$_.Version -eq 2 -and $_.State -eq 1 -and $_.Name -match '^[A-Za-z0-9._-]+$' -and $_.Name -notmatch '^(docker-desktop|rancher-desktop|podman-)'})
+ $pick=@($usable | Where-Object Id -eq $defaultId)+@($usable | Sort-Object Name) | Select-Object -First 1
+ if($pick){return $pick.Name}
+ return ''
+}
+function Get-BridgeDistro {
+ $root='HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
+ try{
+  $items=@(Get-ChildItem -LiteralPath $root | ForEach-Object {$p=Get-ItemProperty -LiteralPath $_.PSPath;if($p.DistributionName){[pscustomobject]@{Id=$_.PSChildName;Name=$p.DistributionName;Version=$p.Version;State=$p.State}}})
+  return Select-BridgeDistro (Get-ItemProperty -LiteralPath $root).DefaultDistribution $items
+ }catch{return ''}
+}
 function StartReader($exe,$arguments){$info=New-Object Diagnostics.ProcessStartInfo;$info.FileName=$exe;$info.Arguments=$arguments;$info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardOutput=$true;$proc=New-Object Diagnostics.Process;$proc.StartInfo=$info;if(!$proc.Start()){throw 'START_READER'};return $proc}
 try {
  if(!(Test-Path $usb)){throw 'NO_USBIPD'};$env:PATH=(Split-Path $usb)+';'+$env:PATH
@@ -35,15 +50,17 @@ try {
  $vid=$paired.VendorId.ToLowerInvariant();$product=$paired.ProductId.ToLowerInvariant()
  $binary=Join-Path $PSScriptRoot 'reader-linux-amd64';if(!(Test-Path -LiteralPath $binary)){throw 'NO_READER'}
  if($binary -notmatch '^([a-zA-Z]):\\(.+)$'){throw 'LOCAL_PATH_REQUIRED'};$linux='/mnt/'+$Matches[1].ToLowerInvariant()+'/'+$Matches[2].Replace('\','/')
- $keeper=Start-Process $wsl -ArgumentList '--system --exec /usr/bin/sleep infinity' -WindowStyle Hidden -PassThru
- & $wsl --system -u root --exec /usr/sbin/modprobe -a evdev hid_generic usbhid;if($LASTEXITCODE){throw 'NO_WSL_MODULE'}
- & $wsl --system --exec $linux --absent $vid $product;if($LASTEXITCODE){throw 'WSL_PREFLIGHT'}
+ $distro=Get-BridgeDistro;$select=@();$prefix='';$attachTo=@('--wsl')
+ if($distro){$select=@('-d',$distro);$prefix='-d '+$distro+' ';$attachTo+=$distro}
+ $keeper=Start-Process $wsl -ArgumentList ($prefix+'--system --exec /usr/bin/sleep infinity') -WindowStyle Hidden -PassThru
+ & $wsl @select --system -u root --exec /usr/sbin/modprobe -a evdev hid_generic usbhid;if($LASTEXITCODE){throw 'NO_WSL_MODULE'}
+ & $wsl @select --system --exec $linux --absent $vid $product;if($LASTEXITCODE){throw 'WSL_PREFLIGHT'}
  AbortIfStopped;$row=Confirm-PadTarget;AbortIfStopped
  if(!$row.PersistedGuid){if(!$AllowBind){throw 'BIND_REQUIRED'};$bind=Start-Process $usb -Verb RunAs -ArgumentList @('bind','--busid',$bus) -WindowStyle Hidden -PassThru -Wait;if($bind.ExitCode){throw 'BIND_FAILED'}}
  $row=Confirm-PadTarget;if(!$row.PersistedGuid){throw 'IDENTITY_CHANGED'};$lease=$row.PersistedGuid
- AbortIfStopped;& $usb attach --wsl --busid $bus 1>$null;if($LASTEXITCODE){throw 'ATTACH_FAILED'}
+ AbortIfStopped;& $usb attach @attachTo --busid $bus 1>$null;if($LASTEXITCODE){throw 'ATTACH_FAILED'}
  $row=Exact;if(!$row -or $row.PersistedGuid -ne $lease -or $row.BusId -ne $bus -or !$row.ClientIPAddress){throw 'ATTACH_FAILED'};$ownClient=[string]$row.ClientIPAddress
- AbortIfStopped;$reader=StartReader $wsl ('--system -u root --exec "'+$linux+'" --read '+$vid+' '+$product)
+ AbortIfStopped;$reader=StartReader $wsl ($prefix+'--system -u root --exec "'+$linux+'" --read '+$vid+' '+$product)
  $line=$reader.StandardOutput.ReadLineAsync();$ready=$false;$watch=[Diagnostics.Stopwatch]::StartNew()
  while(!(EndRequested)){
   if(!$line.Wait(100)){if(!$ready -and $watch.Elapsed.TotalSeconds -gt 20){throw 'READER_TIMEOUT'};continue}

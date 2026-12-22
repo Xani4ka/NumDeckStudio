@@ -33,7 +33,7 @@ namespace NumDeck {
   internal void PutChoicePreview(bool settingsMenu=false) {
    var anchor=Get<Button>(settingsMenu?"AppSettings":"Profiles");var origin=anchor.TranslatePoint(new Point(0,anchor.ActualHeight+3),shell);
    var overlay=new Canvas {IsHitTestVisible=false};Grid.SetRowSpan(overlay,2);System.Windows.Controls.Panel.SetZIndex(overlay,10);shell.Children.Add(overlay);
-   var choices=settingsMenu?ChoiceSurface(SettingsChoices(true),220,compactLabels:true):ChoiceSurface(ProfileChoices(),218);if(settingsMenu)origin.Y-=104+anchor.ActualHeight;Canvas.SetLeft(choices,origin.X);Canvas.SetTop(choices,origin.Y);overlay.Children.Add(choices);
+   var choices=settingsMenu?ChoiceSurface(SettingsChoices(true),220,compactLabels:true):ChoiceSurface(ProfileChoices(),218);if(settingsMenu)origin.Y-=136+anchor.ActualHeight;Canvas.SetLeft(choices,origin.X);Canvas.SetTop(choices,origin.Y);overlay.Children.Add(choices);
   }
   internal void VerifyWorkspaceTools() {
    SetupPreview("--render-example");var root=(FrameworkElement)window.Content;root.Width=920;root.Height=824;

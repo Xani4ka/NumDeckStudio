@@ -148,7 +148,7 @@
   "Мои действия": {"uk": "Мої дії", "en": "My actions"},
   "Буфер не обновился после копирования. Текст не изменён.": {"uk": "Буфер не оновився після копіювання. Текст не змінено.", "en": "Copy did not update the clipboard. The text was not changed."},
   "Переназначить физическую кнопку?": {"uk": "Перепризначити фізичну кнопку?", "en": "Reassign physical key?"},
-  "Эти назначения не поддерживаются в режиме «Только макросы»: ": {"uk": "Ці призначення не підтримуються в режимі «Лише макроси»: ", "en": "These bindings are not supported in macros-only mode: "},
+  "Эти назначения не поддерживаются в режиме «Только макросы»: ": {"uk": "Ці призначення не підтримуються в режимі «Тільки макроси»: ", "en": "These bindings are not supported in macros-only mode: "},
   "Настройки": {"uk": "Налаштування", "en": "Settings"},
   "Включить": {"uk": "Увімкнути", "en": "Enable"},
   "Не сейчас": {"uk": "Не зараз", "en": "Not now"},
@@ -2879,5 +2879,45 @@
   "Нельзя удалить последний профиль": {
     "uk": "Не можна видалити останній профіль",
     "en": "Cannot delete the last profile"
+  },
+  "Служба usbipd не отвечает. Проверь, что usbipd-win установлен и запущен.": {
+    "uk": "Служба usbipd не відповідає. Перевір, що usbipd-win встановлено й запущено.",
+    "en": "The usbipd service is not responding. Check that usbipd-win is installed and running."
+  },
+  "usbipd не передал NumPad. Возможно, блок ещё занят.": {
+    "uk": "usbipd не передав NumPad. Можливо, блок ще зайнятий.",
+    "en": "usbipd did not hand over the NumPad. It may still be in use."
+  },
+  "Не удалось прочитать клавиши NumPad без WSL. Можно выбрать подключение через WSL в настройках.": {
+    "uk": "Не вдалося прочитати клавіші NumPad без WSL. У налаштуваннях можна вибрати підключення через WSL.",
+    "en": "Could not read the NumPad keys without WSL. You can choose the WSL connection in settings."
+  },
+  "Меняю способ подключения NumPad…": {
+    "uk": "Змінюю спосіб підключення NumPad…",
+    "en": "Changing the NumPad connection method…"
+  },
+  "Подключение NumPad": {
+    "uk": "Підключення NumPad",
+    "en": "NumPad connection"
+  },
+  "Выбери, как работает NumPad. Подключение начнётся сразу. В первый раз Windows может запросить права администратора.": {
+    "uk": "Вибери, як працює NumPad. Підключення почнеться одразу. Першого разу Windows може запитати права адміністратора.",
+    "en": "Choose how the NumPad works. It connects immediately. The first time, Windows may ask for administrator rights."
+  },
+  "Без WSL (новый способ)": {
+    "uk": "Без WSL (новий спосіб)",
+    "en": "Without WSL (new)"
+  },
+  "Только макросы, цифры не печатаются. Быстро, не запускает Ubuntu. Нужен только usbipd-win.": {
+    "uk": "Тільки макроси, цифри не друкуються. Швидко, не запускає Ubuntu. Потрібен лише usbipd-win.",
+    "en": "Macros only, no digits typed. Fast, does not start Ubuntu. Requires only usbipd-win."
+  },
+  "Через WSL": {
+    "uk": "Через WSL",
+    "en": "Through WSL"
+  },
+  "Только макросы, цифры не печатаются. Нужны usbipd-win и WSL 2. Подключается дольше и занимает больше памяти.": {
+    "uk": "Тільки макроси, цифри не друкуються. Потрібні usbipd-win і WSL 2. Підключається довше й займає більше пам'яті.",
+    "en": "Macros only, no digits typed. Requires usbipd-win and WSL 2. Takes longer to connect and uses more memory."
   }
 }
