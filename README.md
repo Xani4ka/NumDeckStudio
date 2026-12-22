@@ -6,7 +6,7 @@
 
 | Нужно | Где искать |
 |---|---|
-| Установить приложение | `build/current/NumDeckSetup.exe` после сборки или установщик из **Releases** приватного репозитория |
+| Установить приложение | `build/current/NumDeckSetup.exe` после сборки или установщик из [Releases](https://github.com/Xani4ka/NumDeckStudio/releases) |
 | Запустить без установки | `build/current/NumDeckStudio.exe`; оставь папку `bridge/` рядом |
 | Изменить приложение | `src/` (C#, WPF, XAML); `assets/` (переводы, иконки, лицензия) |
 | Собрать установщик | `./tools/Build-Setup.ps1` из корня: пересобирает также сам редактор |

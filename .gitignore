@@ -33,3 +33,9 @@ language.txt
 *.p12
 *.pem
 *.key
+
+# Local installers, archives, editor state and agent settings
+*.msi
+*.zip
+logon-choice.seen
+.claude/settings.local.json
