@@ -43,7 +43,7 @@ namespace NumDeck {
    if(closeApproved)return;
    if(tray!=null&&!exitResident){e.Cancel=true;HideResident();return;}
    if(closing){e.Cancel=true;return;}
-   if(cancelRun!=null)cancelRun.Cancel();
+   CancelRuns();
    debounce.Stop();
    if(!dirty&&!IsSaving)return;
    e.Cancel=true;closing=true;window.IsEnabled=false;

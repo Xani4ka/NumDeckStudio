@@ -15,8 +15,11 @@ $svgResources = @(Get-ChildItem -LiteralPath $icons -Filter '*.svg' | ForEach-Ob
 $brand = Join-Path $PSScriptRoot 'assets\brand\numdeck.ico'
 $locale = Join-Path $PSScriptRoot 'assets\locales\interface.json'
 $license = Join-Path $icons 'LICENSE'
+. (Join-Path $PSScriptRoot 'tools\Write-Version.ps1')
+$versionSource = Write-VersionSource $out 'NumDeck Studio'
 $wpfRefs = @('WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll') | ForEach-Object { '/reference:' + (Join-Path $wpf $_) }
-& (Join-Path $framework 'csc.exe') /nologo /target:winexe "/win32icon:$brand" "/resource:$locale,NumDeck.Interface.json" "/resource:$brand,NumDeck.Brand.ico" /optimize+ /codepage:65001 "/out:$exe" "/win32manifest:$manifest" "/resource:$xaml,NumDeck.MainWindow.xaml" "/resource:$splash,NumDeck.StartupSplash.xaml" "/resource:$license,NumDeck.Material.LICENSE" @svgResources @wpfRefs /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xaml.dll /reference:System.Web.Extensions.dll @sources
+& (Join-Path $framework 'csc.exe') /nologo /target:winexe "/win32icon:$brand" "/resource:$locale,NumDeck.Interface.json" "/resource:$brand,NumDeck.Brand.ico" /optimize+ /codepage:65001 "/out:$exe" "/win32manifest:$manifest" "/resource:$xaml,NumDeck.MainWindow.xaml" "/resource:$splash,NumDeck.StartupSplash.xaml" "/resource:$license,NumDeck.Material.LICENSE" @svgResources @wpfRefs /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xaml.dll /reference:System.Web.Extensions.dll $versionSource @sources
+$code = $LASTEXITCODE; Remove-Item -LiteralPath $versionSource; $global:LASTEXITCODE = $code
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)." }
 Copy-Item -LiteralPath $license -Destination (Join-Path $out 'Material-Icons-LICENSE.txt')
 . (Join-Path $PSScriptRoot 'tools\Build-PadBridge.ps1')

@@ -11,7 +11,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows.Forms;
 
-internal static class NumDeckSetup {
+internal static partial class NumDeckSetup {
  static readonly string[] Files={"NumDeckStudio.exe","Material-Icons-LICENSE.txt",@"bridge\Start-ExclusivePad.ps1",@"bridge\Inspect-PairedPad.ps1",@"bridge\reader-linux-amd64"};
  static readonly string AppData=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
  static string lang=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
@@ -106,11 +106,12 @@ internal static class NumDeckSetup {
    var back=new PrimaryButton{Name="Back",Secondary=true,Text=Loc.T("Назад"),Visible=false,Dock=DockStyle.Fill,Margin=new Padding(0,0,8,0)};footer.Controls.Add(back,1,0);
    var install=new PrimaryButton{Name="Continue",Text=Loc.T("Далее"),Font=new Font("Segoe UI Semibold",10),Dock=DockStyle.Fill,Margin=Padding.Empty};footer.Controls.Add(install,2,0);form.AcceptButton=install;
    bool second=false;Action<bool> show=next=>{second=next;intro.Visible=!next;options.Visible=next;back.Visible=next;stage.Text=Loc.T(next?"Шаг 2 из 2":"Шаг 1 из 2");install.Text=Loc.T(next?"Установить":"Далее");if(next){browse.Focus();}else install.Focus();};back.Click+=(s,e)=>show(false);
-   install.Click+=(s,e)=>{if(!second){show(true);return;}try{if(EditorRunning()){MessageBox.Show(form,Loc.T("NumDeck Studio открыт. Щёлкни правой кнопкой по его значку рядом с часами и выбери «Выход». Затем нажми «Установить»."),form.Text);return;}install.Enabled=false;string exe=InstallFiles(InstallRoot(path.Text));WriteLinks(exe,programs,desktop,desk.Checked);NumDeck.LogonStart.Retarget(NumDeck.LogonStart.RunKey,exe);Process.Start(new ProcessStartInfo(exe,pair.Checked?"--finish-setup":""){WorkingDirectory=Path.GetDirectoryName(exe)});form.Close();}catch(Exception ex){install.Enabled=true;MessageBox.Show(form,ex.Message,form.Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}};
+   install.Click+=(s,e)=>{if(!second){show(true);return;}try{if(EditorRunning()){MessageBox.Show(form,Loc.T("NumDeck Studio открыт. Щёлкни правой кнопкой по его значку рядом с часами и выбери «Выход». Затем нажми «Установить»."),form.Text);return;}install.Enabled=false;string exe=InstallFiles(InstallRoot(path.Text));WriteLinks(exe,programs,desktop,desk.Checked);NumDeck.LogonStart.Retarget(NumDeck.LogonStart.RunKey,exe);FinishInstall(exe);Process.Start(new ProcessStartInfo(exe,pair.Checked?"--finish-setup":""){WorkingDirectory=Path.GetDirectoryName(exe)});form.Close();}catch(Exception ex){install.Enabled=true;MessageBox.Show(form,ex.Message,form.Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}};
    form.ActiveControl=install;return form;
  }
- [STAThread]static void Main(){Application.EnableVisualStyles();try{
+ [STAThread]static void Main(string[] args){Application.EnableVisualStyles();try{
   string pref=Path.Combine(AppData,@"NumDeckStudio\language.txt");if(File.Exists(pref))lang=File.ReadAllText(pref).Trim();
+  if(args.Length==1&&args[0]=="--uninstall"){Uninstall();return;}
   using(var form=BuildForm())Application.Run(form);
  }catch(Exception ex){MessageBox.Show(ex.Message,"NumDeck Studio");Environment.ExitCode=1;}}
 }

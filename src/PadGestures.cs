@@ -13,7 +13,7 @@ namespace NumDeck {
    var scenario=FindScenario(slot.HoldScenario);return scenario==null?null:scenario.Content;
   }
   void DispatchPadRelease(string id,uint elapsed){
-   Slot slot;if(id==null||running||closing||training!=null||padProbe!=null||!window.IsEnabled||!Profile.Slots.TryGetValue(id,out slot))return;
+   Slot slot;if(id==null||closing||training!=null||padProbe!=null||!window.IsEnabled||!Profile.Slots.TryGetValue(id,out slot))return;
    var target=GestureSlot(slot,elapsed);if(target==null||target.Steps.Count==0)return;
    if(target==slot&&slot.AlternateScenario!=null){var other=FindScenario(slot.AlternateScenario);if(other!=null){StartPadSlot(slot.AlternateNext?other.Content:slot,MacroKeys.GetForegroundWindow(),id,()=>{slot.AlternateNext=!slot.AlternateNext;Changed();});return;}}StartPadSlot(target,MacroKeys.GetForegroundWindow(),id);
   }

@@ -2919,5 +2919,33 @@
   "Только макросы, цифры не печатаются. Нужны usbipd-win и WSL 2. Подключается дольше и занимает больше памяти.": {
     "uk": "Тільки макроси, цифри не друкуються. Потрібні usbipd-win і WSL 2. Підключається довше й займає більше пам'яті.",
     "en": "Macros only, no digits typed. Requires usbipd-win and WSL 2. Takes longer to connect and uses more memory."
+  },
+  "Уже выполняется слишком много сценариев.": {
+    "uk": "Уже виконується забагато сценаріїв.",
+    "en": "Too many scenarios are already running."
+  },
+  "Эта клавиша ещё выполняется.": {
+    "uk": "Ця клавіша ще виконується.",
+    "en": "This key is still running."
+  },
+  "Другой сценарий ещё выполняется. Попробуй позже.": {
+    "uk": "Інший сценарій ще виконується. Спробуй пізніше.",
+    "en": "Another scenario is still running. Try again later."
+  },
+  "Ожидание другого сценария…": {
+    "uk": "Очікування іншого сценарію…",
+    "en": "Waiting for another scenario…"
+  },
+  "NumDeck закрылся из-за ошибки.": {
+    "uk": "NumDeck закрився через помилку.",
+    "en": "NumDeck closed because of an error."
+  },
+  "Произошла ошибка. Изменения сохранены, можно продолжать.": {
+    "uk": "Сталася помилка. Зміни збережено, можна продовжувати.",
+    "en": "An error occurred. Your changes are saved and you can continue."
+  },
+  "Произошла ошибка. Не удалось сохранить: ": {
+    "uk": "Сталася помилка. Не вдалося зберегти: ",
+    "en": "An error occurred. Could not save: "
   }
 }

@@ -149,7 +149,9 @@ namespace NumDeck {
       if(value.Active<0 || value.Active>=value.Profiles.Count) value.Active=0;
       return value;
     }
-    public static void Save(string file, StudioState value) {
+    static readonly object Gate=new object();
+    public static void Save(string file, StudioState value) { lock(Gate)Write(file,value); }
+    static void Write(string file, StudioState value) {
       Directory.CreateDirectory(Path.GetDirectoryName(file));
       string tmp=file+".tmp";
       File.WriteAllText(tmp,Json.Serialize(value));

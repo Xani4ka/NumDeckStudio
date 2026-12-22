@@ -4,6 +4,7 @@ $exe=(Resolve-Path -LiteralPath (Join-Path $OutputDirectory 'NumDeckStudio.exe')
 $reports=Join-Path (Split-Path $PSScriptRoot) 'build\checks'
 New-Item -ItemType Directory -Force -Path $reports | Out-Null
 & (Join-Path $PSScriptRoot 'Test-BridgeDistro.ps1')
+& (Join-Path $PSScriptRoot 'Test-Setup.ps1') -OutputDirectory $OutputDirectory
 $checks=@('self-test','test-startup','test-splash-minimize','test-splash-hide','test-tray');if(!$SkipWsl){$checks+='test-wsl-bridge'}
 foreach($check in $checks){
  $output=Join-Path $reports ($check+'.txt')

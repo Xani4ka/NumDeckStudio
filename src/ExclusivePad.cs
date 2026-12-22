@@ -28,6 +28,8 @@ namespace NumDeck {
     default:return false;
    }
   }
+  // An unknown failure may repeat forever; stop after a few attempts and show the reason.
+  static bool MayRetryBridge(string reason,int failures){return IsTransientBridgeReason(reason)&&(!String.IsNullOrEmpty(reason)||failures<ExclusiveBackoffMs.Length);}
   static int ExclusiveRetryDelayMs(int attempt){return ExclusiveBackoffMs[Math.Max(0,Math.Min(attempt,ExclusiveBackoffMs.Length-1))];}
   void CancelExclusiveRetry(){
    // Cancel can resume the delay inline on the WPF dispatcher.
@@ -143,7 +145,7 @@ namespace NumDeck {
      SetRegistration();
      if(pending!=null&&!session.Ready)BeginExclusive(pending);else ScheduleExclusiveReconnect(200,true);
     }else if(!exitResident&&!closing){
-     bool canRetry=!userStopped&&state.ExclusivePad&&String.Equals(state.PadPath,target.Path,StringComparison.OrdinalIgnoreCase)&&padDialog==null&&training==null&&IsTransientBridgeReason(session.Reason);
+     bool canRetry=!userStopped&&state.ExclusivePad&&String.Equals(state.PadPath,target.Path,StringComparison.OrdinalIgnoreCase)&&padDialog==null&&training==null&&MayRetryBridge(session.Reason,wasReady?0:exclusiveRetryCount);
      bool notifyNow=wasReady||exclusiveRetryCount==0;
      if(wasReady)exclusiveRetryCount=0;
      lastPadError=canRetry&&session.Error!=null?session.Error+" "+Loc.T("Повторное подключение…"):session.Error;
@@ -227,6 +229,6 @@ namespace NumDeck {
    }
   }
   void StopExclusive(){CancelExclusiveRetry();exclusiveRetryCount=0;state.ExclusivePad=false;Changed();if(exclusive!=null)exclusive.RequestStop();status.Text=Loc.T("Возвращаю NumPad в обычный режим Windows…");}
-  internal static void VerifyBridgeFrames(){var m=StandardPad();foreach(var pair in m)Check(SlotFromBridge("RELEASE "+pair.Key,m)==pair.Value,"physical bridge mapping");Check(SlotFromBridge("RELEASE SZZ:0",m)==null&&SlotFromBridge("RELEASE S4C:0 extra",m)==null&&SlotFromBridge("READY 1",m)==null,"bridge ignores non-key frames");Check(IsTransientBridgeReason("READER_DISCONNECTED")&&IsTransientBridgeReason("ATTACH_FAILED")&&IsTransientBridgeReason("READER_TIMEOUT")&&IsTransientBridgeReason("PAD_MISSING")&&IsTransientBridgeReason(null)&&!IsTransientBridgeReason("BIND_REQUIRED")&&!IsTransientBridgeReason("BUSY")&&!IsTransientBridgeReason("NO_USBIPD")&&!IsTransientBridgeReason("BAD_FRAME"),"exclusive bridge transient error classification");DirectPadTest.Run();Check(ExclusiveRetryDelayMs(0)==2000&&ExclusiveRetryDelayMs(4)==30000&&ExclusiveRetryDelayMs(99)==30000,"exclusive bridge reconnect backoff");}
+  internal static void VerifyBridgeFrames(){var m=StandardPad();foreach(var pair in m)Check(SlotFromBridge("RELEASE "+pair.Key,m)==pair.Value,"physical bridge mapping");Check(SlotFromBridge("RELEASE SZZ:0",m)==null&&SlotFromBridge("RELEASE S4C:0 extra",m)==null&&SlotFromBridge("READY 1",m)==null,"bridge ignores non-key frames");Check(IsTransientBridgeReason("READER_DISCONNECTED")&&IsTransientBridgeReason("ATTACH_FAILED")&&IsTransientBridgeReason("READER_TIMEOUT")&&IsTransientBridgeReason("PAD_MISSING")&&IsTransientBridgeReason(null)&&!IsTransientBridgeReason("BIND_REQUIRED")&&!IsTransientBridgeReason("BUSY")&&!IsTransientBridgeReason("NO_USBIPD")&&!IsTransientBridgeReason("BAD_FRAME"),"exclusive bridge transient error classification");DirectPadTest.Run();Check(MayRetryBridge(null,4)&&!MayRetryBridge(null,5)&&MayRetryBridge("PAD_MISSING",99)&&!MayRetryBridge("BUSY",0),"unknown bridge errors stop after five attempts");Check(ExclusiveRetryDelayMs(0)==2000&&ExclusiveRetryDelayMs(4)==30000&&ExclusiveRetryDelayMs(99)==30000,"exclusive bridge reconnect backoff");}
  }
 }

@@ -50,7 +50,7 @@ namespace NumDeck {
   void TrayNotice(string text){if(tray!=null&&!window.IsVisible)tray.ShowBalloonTip(3000,"NumDeck Studio",text,Forms.ToolTipIcon.Info);}
   async void HideResident(){await HideResidentAsync(TrayNotice);}
   async System.Threading.Tasks.Task HideResidentAsync(Action<string> notify){window.Hide();if(dirty||IsSaving){debounce.Stop();var error=await FlushAsync();if(error!=null)notify(Loc.T("Не удалось сохранить настройки."));}}
-  void RestoreResident(){EnsureEditor();window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
+  void RestoreResident(){EnsureEditor();if(staleEditor){staleEditor=false;DrawAll();}window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
   internal void ShowFromSecondLaunch(){if(closing||exitResident)return;RestoreResident();foreach(Window child in window.OwnedWindows)if(child.IsVisible){child.Activate();break;}}
   string logonKey=LogonStart.RunKey;
   string LogonMarker {get{return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settings),"logon-choice.seen");}}
@@ -83,14 +83,14 @@ namespace NumDeck {
   }
   internal void InitializeResident() {
    StartClock();
-   var menu=new DeckTrayMenu(ShowFromSecondLaunch,()=>{RestoreResident();OpenPadWizard();},()=>{if(cancelRun!=null)cancelRun.Cancel();},ToggleLogon,()=>{if(!window.IsEnabled){RestoreResident();return;}exitResident=true;RestoreResident();window.Close();if(window.IsVisible&&!closing&&!closeApproved)exitResident=false;});
-   menu.Opening+=(s,e)=>{try{menu.Logon.Checked=LogonStart.Registered(LogonStart.RunKey);menu.Logon.Enabled=true;}catch(UnauthorizedAccessException){menu.Logon.Enabled=false;}catch(System.Security.SecurityException){menu.Logon.Enabled=false;}bool isolated=exclusive!=null&&exclusive.Ready&&!exclusive.Stopping;bool online=isolated||exclusive==null&&!state.ExclusivePad&&rawActive&&padHandle!=IntPtr.Zero;menu.UpdateStatus(Profile.Name,online,isolated?Loc.T("NumPad · только макросы"):online?Loc.T("NumPad подключён"):String.IsNullOrEmpty(state.PadPath)?Loc.T("NumPad не настроен"):Loc.T("NumPad не подключён"),cancelRun!=null);};
+   var menu=new DeckTrayMenu(ShowFromSecondLaunch,()=>{RestoreResident();OpenPadWizard();},CancelRuns,ToggleLogon,()=>{if(!window.IsEnabled){RestoreResident();return;}exitResident=true;RestoreResident();window.Close();if(window.IsVisible&&!closing&&!closeApproved)exitResident=false;});
+   menu.Opening+=(s,e)=>{try{menu.Logon.Checked=LogonStart.Registered(LogonStart.RunKey);menu.Logon.Enabled=true;}catch(UnauthorizedAccessException){menu.Logon.Enabled=false;}catch(System.Security.SecurityException){menu.Logon.Enabled=false;}bool isolated=exclusive!=null&&exclusive.Ready&&!exclusive.Stopping;bool online=isolated||exclusive==null&&!state.ExclusivePad&&rawActive&&padHandle!=IntPtr.Zero;menu.UpdateStatus(Profile.Name,online,isolated?Loc.T("NumPad · только макросы"):online?Loc.T("NumPad подключён"):String.IsNullOrEmpty(state.PadPath)?Loc.T("NumPad не настроен"):Loc.T("NumPad не подключён"),running);};
    var trayIcon=DeckBrand.IconAt(Forms.SystemInformation.SmallIconSize.Width);
-   tray=new Forms.NotifyIcon{Icon=trayIcon,Text="NumDeck Studio",ContextMenuStrip=menu,Visible=true};tray.DoubleClick+=(s,e)=>RestoreResident();
+   tray=new Forms.NotifyIcon{Icon=trayIcon,Text="NumDeck Studio "+AppVersion,ContextMenuStrip=menu,Visible=true};tray.DoubleClick+=(s,e)=>RestoreResident();
    window.SourceInitialized+=(s,e)=>{padSource=HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);padSource.AddHook(PhysicalHook);SetRegistration();Microsoft.Win32.SystemEvents.PowerModeChanged+=OnPowerModeChanged;if(state.ExclusivePad)BeginExclusive();};
    window.StateChanged+=(s,e)=>{if(window.WindowState==WindowState.Minimized&&tray!=null)HideResident();};
    window.Closed+=(s,e)=>{Microsoft.Win32.SystemEvents.PowerModeChanged-=OnPowerModeChanged;CancelExclusiveRetry();if(exclusive!=null)exclusive.RequestStop();DropRegistration();tray.Visible=false;tray.Dispose();tray=null;menu.Dispose();trayIcon.Dispose();};
-   Application.Current.SessionEnding+=(s,e)=>{exitResident=true;};
+   Application.Current.SessionEnding+=(s,e)=>{exitResident=true;SaveNow();};
   }
   void DropRegistration(){if(rawActive)RegisterRawInputDevices(new[]{new PadRegistration{Page=1,Usage=6,Flags=1}},1,PadRegSize);rawActive=false;heldPad.Clear();padHandle=IntPtr.Zero;}
   bool SetRegistration(IntPtr target=default(IntPtr)) {
@@ -119,7 +119,7 @@ namespace NumDeck {
    if(ReadPadHeader(l,0x10000005,out h,ref n,PadHeaderSize)!=PadHeaderSize||h.Type!=1||h.Device==IntPtr.Zero||(!pairing&&h.Device!=padHandle))return IntPtr.Zero;
    PadPacket p;n=PadPacketSize;if(GetRawInputData(l,0x10000003,out p,ref n,PadHeaderSize)!=PadPacketSize)return IntPtr.Zero;
    if(pairing){training(h.Device,p);return IntPtr.Zero;}
-   if(running||closing||!window.IsEnabled){heldPad.Clear();return IntPtr.Zero;}
+   if(closing||!window.IsEnabled){heldPad.Clear();return IntPtr.Zero;}
    uint elapsed;string id=PadRelease(h.Device,p.Scan,p.Flags,p.VKey,unchecked((uint)GetMessageTime()),out elapsed);
    DispatchPadRelease(id,elapsed);
    return IntPtr.Zero;
