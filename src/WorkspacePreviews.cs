@@ -124,6 +124,7 @@ namespace NumDeck {
    Check(FindScenario(scenario.Id)!=null&&carriedSlot!=null,"deletion rejects referenced scenario");
    var unused=new SavedScenario(Loc.T("Вырезанная цепочка"));state.Scenarios.Add(unused);carriedSlot=new Slot();carriedSlot.Steps.Add(new Step(ScenarioRef,unused.Id));RemoveUnusedScenario(unused);
    Check(FindScenario(unused.Id)==null&&carriedSlot==null,"deletion invalidates only a copied assignment referring to the deleted scenario");
+   var second=new SavedScenario("second");state.Scenarios.Add(second);carriedSlot=new Slot{AlternateScenario=second.Id};RemoveUnusedScenario(second);Check(carriedSlot==null,"deletion invalidates a copied toggle key");
    System.IO.File.Delete(artPath);System.IO.File.Delete(System.IO.Path.Combine(ArtDirectory,id+".png"));System.IO.Directory.Delete(ArtDirectory);
   }
   static T FindByAutomationId<T>(DependencyObject node,string id) where T:DependencyObject {

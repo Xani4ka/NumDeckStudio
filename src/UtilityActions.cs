@@ -6,6 +6,7 @@ using System.Text;
 namespace NumDeck {
  internal static class UtilityActions {
   internal const int TextLimit=65536;
+  internal static bool ReadsClipboard(string id){return id=="clipupper"||id=="cliplower"||id=="cliptrim"||id=="clipreplace";}
   internal static bool IsUtility(string id) {
    switch(id) {
     case "clipupper":case "cliplower":case "cliptrim":case "clipreplace":case "clipdate":case "clipguid":case "clipclear":case "mkdir":case "createtext":return true;

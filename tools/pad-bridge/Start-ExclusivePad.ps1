@@ -12,16 +12,19 @@ function Exact {
  $matchesById=@(UsbState | Where-Object InstanceId -eq $device)
  if($matchesById.Count -eq 1){return $matchesById[0]}
 }
-function Confirm-PadTarget {
- $current=& (Join-Path $PSScriptRoot 'Inspect-PairedPad.ps1') -PadPath $targetPath
- if($current.KeyboardInstance -ne $paired.KeyboardInstance -or $current.UsbInstance -ne $device -or $current.ExactBusId -ne $bus){throw 'IDENTITY_CHANGED'}
- $devices=@(UsbState)
- $same=@($devices | Where-Object {$_.InstanceId -like ('USB\VID_'+$paired.VendorId+'&PID_'+$paired.ProductId+'\*')})
+# Remembered but unplugged devices of the same model have no bus and cannot be confused with this one.
+function Select-PadRow($devices,$model,$device,$bus){
+ $same=@($devices | Where-Object {$_.BusId -and $_.InstanceId -like ($model+'\*')})
  $atBus=@($devices | Where-Object BusId -eq $bus)
  if($same.Count -ne 1 -or $atBus.Count -ne 1){throw 'AMBIGUOUS'}
  if($atBus[0].InstanceId -ne $device){throw 'IDENTITY_CHANGED'}
  if($atBus[0].ClientIPAddress){throw 'BUSY'}
  return $atBus[0]
+}
+function Confirm-PadTarget {
+ $current=& (Join-Path $PSScriptRoot 'Inspect-PairedPad.ps1') -PadPath $targetPath
+ if($current.KeyboardInstance -ne $paired.KeyboardInstance -or $current.UsbInstance -ne $device -or $current.ExactBusId -ne $bus){throw 'IDENTITY_CHANGED'}
+ return Select-PadRow @(UsbState) ('USB\VID_'+$paired.VendorId+'&PID_'+$paired.ProductId) $device $bus
 }
 # Container tools terminate their own distributions on start/stop, which would kill the reader.
 # Prefer the user's default distribution, then any other WSL 2 one; empty means the WSL default.

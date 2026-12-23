@@ -24,7 +24,7 @@ namespace NumDeck {
   bool CanStartRun(string key){return runs.Count<MaxRuns&&!runs.Any(r=>r.Key==key);}
   ActiveRun BeginRun(string key,int kind){var run=new ActiveRun{Key=key,Kind=kind};runs.Add(run);return run;}
   void EndRun(ActiveRun run){lane.Remove(run);runs.Remove(run);run.Cancel.Dispose();}
-  void CancelRuns(){foreach(var run in runs.ToArray())if(runs.Contains(run))run.Cancel.Cancel();}
+  void CancelRuns(){dueScenarios.Clear();foreach(var run in runs.ToArray())if(runs.Contains(run))run.Cancel.Cancel();}
   async Task EnterLane(ActiveRun run){
    lane.Add(run);var watch=Stopwatch.StartNew();
    while(lane.TakeWhile(r=>r!=run).Any(r=>Conflicts(r.Kind,run.Kind))){

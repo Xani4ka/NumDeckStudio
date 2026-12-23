@@ -78,7 +78,7 @@ namespace NumDeck {
   void RemoveUnusedScenario(SavedScenario scenario) {
    if(ScenarioUsers(scenario)>0)return;
    RecordEdit(Loc.T("Удалить сценарий"));
-   bool cleared=carriedSlot!=null&&(carriedSlot.HoldScenario==scenario.Id||carriedSlot.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==scenario.Id));
+   bool cleared=carriedSlot!=null&&(carriedSlot.HoldScenario==scenario.Id||carriedSlot.AlternateScenario==scenario.Id||carriedSlot.Steps.Any(a=>a.Id==ScenarioRef&&a.Value==scenario.Id));
    if(cleared)carriedSlot=null;
    state.Scenarios.Remove(scenario);if(state.ActiveScenario==scenario.Id)state.ActiveScenario=null;
    Changed();DrawCanvas();DrawInspector();

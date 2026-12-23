@@ -599,8 +599,8 @@ namespace NumDeck {
       EnsureInputTarget(target,localModifier&&window.IsActive&&window.IsEnabled&&padDialog==null?editorTarget:IntPtr.Zero);
      }
      status.Text=Loc.T("Шаг ")+currentIndex+Loc.T(" из ")+steps.Count+"…";
-     if(step.Id=="copy")copiedFrom=GetClipboardSequenceNumber();
-     else if(step.Id=="cliptrim"&&copiedFrom.HasValue){await WaitForClipboardChange(copiedFrom.Value,GetClipboardSequenceNumber,token);copiedFrom=null;}
+     if(CopiesSelection(step.Id))copiedFrom=GetClipboardSequenceNumber();
+     else if(UtilityActions.ReadsClipboard(step.Id)&&copiedFrom.HasValue){await WaitForClipboardChange(copiedFrom.Value,GetClipboardSequenceNumber,token);copiedFrom=null;}
      else if(step.Id!="delay")copiedFrom=null;
      await Execute(step,token,target);done++;if(journalEnabled)LogLine(currentIndex.ToString("00")+"  "+Describe(step));
      // Let the foreground app consume a chord before checking focus for the next step.
@@ -639,6 +639,7 @@ namespace NumDeck {
    }return text.ToString();
   }
   [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+  static bool CopiesSelection(string id){return id=="copy"||id=="cuttext";}
   static async Task WaitForClipboardChange(uint before,Func<uint> read,CancellationToken token,int timeout=1500){
    var timer=Stopwatch.StartNew();while(true){token.ThrowIfCancellationRequested();uint now=read();if(before!=0&&now!=0&&now!=before)return;
     if(timer.ElapsedMilliseconds>=timeout)throw new InvalidOperationException(Loc.T("Буфер не обновился после копирования. Текст не изменён."));await Task.Delay(30,token);
