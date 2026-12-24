@@ -27,7 +27,7 @@ namespace NumDeck {
   static void Reply(Stream s,uint id,int status,byte[] data){var b=new byte[48+data.Length];Put(b,0,3);Put(b,4,id);Put(b,20,(uint)status);Put(b,24,(uint)data.Length);Buffer.BlockCopy(data,0,b,48,data.Length);
    // Split frames to prove that partial TCP reads are handled.
    s.Write(b,0,5);s.Flush();s.Write(b,5,b.Length-5);}
-  static void Serve(TcpListener listener,uint importStatus,byte secondClass,List<KeyValuePair<int,byte[]>> reports,bool auxiliaryFails){
+  static void Serve(TcpListener listener,uint importStatus,byte secondClass,List<KeyValuePair<int,byte[]>> reports,bool auxiliaryFails,List<string> lamps){
    using(var client=listener.AcceptTcpClient())using(var s=client.GetStream()){
     client.NoDelay=true;var q=Take(s,40);Check(Get(q,0)==0x01118003&&Encoding.ASCII.GetString(q,8,3)=="3-2","import request");
     var head=new byte[8];Put(head,0,0x01110003);Put(head,4,importStatus);s.Write(head,0,8);if(importStatus!=0)return;
@@ -38,6 +38,7 @@ namespace NumDeck {
      if(ep==0){int type=h[40],request=h[41],value=h[42]|h[43]<<8,index=h[44],length=h[46]|h[47]<<8;
       if(type==0x80&&request==6)Reply(s,id,0,Config(secondClass).Take(length).ToArray());
       else if(type==0x81&&request==6)Reply(s,id,0,index==0?Keyboard:Consumer);
+      else if(type==0x21&&request==9){Check(Get(h,12)==0&&Get(h,24)==length,"lamp transfer direction");var sent=Take(s,length);lamps.Add(value.ToString("X")+":"+index+":"+BitConverter.ToString(sent));var b=new byte[48];Put(b,0,3);Put(b,4,id);Put(b,24,(uint)length);s.Write(b,0,48);}
       else if(type==0&&request==9){configured=value==1;Reply(s,id,0,new byte[0]);}
       else Reply(s,id,request==0x0A?-32:0,new byte[0]); // SET_IDLE is optional and may stall
       continue;
@@ -49,10 +50,10 @@ namespace NumDeck {
     }}catch(EndOfStreamException){}catch(IOException){}
    }
   }
-  static List<string> Session(List<KeyValuePair<int,byte[]>> reports,out string error,uint importStatus=0,byte secondClass=3,bool auxiliaryFails=false,int product=0xABCD){
+  static List<string> Session(List<KeyValuePair<int,byte[]>> reports,out string error,uint importStatus=0,byte secondClass=3,bool auxiliaryFails=false,int product=0xABCD,List<string> lamps=null,List<Task<bool>> lampResults=null){
    var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();var got=new List<string>();error=null;
-   var server=Task.Run(()=>Serve(listener,importStatus,secondClass,reports,auxiliaryFails));
-   try{using(var pad=new UsbIpPad()){pad.Import(((IPEndPoint)listener.LocalEndpoint).Port,"3-2",0x1234,product);pad.Open();pad.Run((code,ms)=>got.Add(code));}}
+   var server=Task.Run(()=>Serve(listener,importStatus,secondClass,reports,auxiliaryFails,lamps));
+   try{using(var pad=new UsbIpPad()){pad.Import(((IPEndPoint)listener.LocalEndpoint).Port,"3-2",0x1234,product);pad.Open();pad.Run((code,ms)=>{got.Add(code);if(lampResults!=null)lampResults.Add(pad.SetLamp(got.Count==1));});}}
    catch(EndOfStreamException){error="EOF";}catch(IOException e){error=e.InnerException is SocketException?"EOF":e.Message;}
    Check(server.Wait(5000),"server finished");listener.Stop();return got;
   }
@@ -78,6 +79,11 @@ namespace NumDeck {
    got=Session(new List<KeyValuePair<int,byte[]>>{Keys(0x5D),Keys(0x5D,0x5C),Keys(1,1,1,1,1,1),Keys(0x5C),Keys(),Keys(4),Keys()},out error);
    Check(got.SequenceEqual(new[]{"S4C:0","S4B:0"}),"overlapping keys, rollover error and unrelated key: "+String.Join(",",got));
    got=Session(new List<KeyValuePair<int,byte[]>>{Keys(0x5D),Keys()},out error,0,3,true);Check(got.SequenceEqual(new[]{"S4C:0"}),"auxiliary interface failure keeps the keypad");
+   var lamps=new List<string>();var results=new List<Task<bool>>();
+   got=Session(new List<KeyValuePair<int,byte[]>>{Keys(0x5D),Keys(),Keys(0x5C),Keys(),Keys(0x5E),Keys(0x5E)},out error,0,3,false,0xABCD,lamps,results);
+   Check(got.SequenceEqual(new[]{"S4C:0","S4B:0"})&&lamps.SequenceEqual(new[]{"200:0:01","200:0:00"})&&results.All(t=>t.IsCompleted&&t.Result),"lamp on and off between key reports: "+error+" "+String.Join(",",lamps));
+   Check(!HidLayout.Parse(Consumer).HasLamp,"no lamp on the media interface");
+   var numbered=HidLayout.Parse(new byte[]{5,1,9,6,0xA1,1,0x85,3,5,8,0x19,1,0x29,3,0x75,1,0x95,3,0x91,2,0x95,5,0x91,1,0xC0});Check(numbered.HasLamp&&numbered.LampId==3&&numbered.LampReport(true).SequenceEqual(new byte[]{3,1}),"numbered lamp report");
    Session(new List<KeyValuePair<int,byte[]>>(),out error,1);Check(error=="IMPORT_REFUSED","busy device is refused: "+error);
    Session(new List<KeyValuePair<int,byte[]>>(),out error,0,8);Check(error=="SHARED_USB","composite storage device is refused: "+error);
    Session(new List<KeyValuePair<int,byte[]>>(),out error,0,3,false,0x1111);Check(error=="IDENTITY_CHANGED","wrong model is refused: "+error);

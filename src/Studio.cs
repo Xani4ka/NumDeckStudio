@@ -698,6 +698,7 @@ namespace NumDeck {
     case "clip": Clipboard.SetText(step.Value); break;
     case "delay": await Task.Delay(Int32.Parse(value,System.Globalization.CultureInfo.InvariantCulture),token);break;
     case "profile": profileNavigation++;state.Active=state.Profiles.FindIndex(p=>String.Equals(p.Name,value,StringComparison.OrdinalIgnoreCase));Changed();if(EditorReady){DrawProfiles();DrawBoard();}break;
+    case "lampon":case "lampoff":case "lamptoggle":await SetPadLamp(step.Id=="lampon"||step.Id=="lamptoggle"&&!lampOn);break;
     case "mute": Media(0xAD);break;
     case "voldown": Media(0xAE);break;
     case "volup": Media(0xAF);break;
@@ -836,7 +837,7 @@ namespace NumDeck {
      if(bridgeTest){Studio.WaitForTest(studio.VerifyWslPipe());File.WriteAllText(args[1],"PASS: isolated WSL fixture -> evdev packet decoder -> Windows pipe -> active-profile actions (all 23 external keys), no hardware transfer or user settings.");return;}
      studio.VerifyLocalization();StartupSplash.VerifyMotion();SelfTest(studio);
      File.WriteAllText(Path.ChangeExtension(args[1],"layout.txt"),studio.VerifyVisualLayouts());
-     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyAuditFixes();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyPadMethod();studio.VerifyConcurrentRuns();studio.VerifyRunNotices();studio.VerifyErrorGuard();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
+     Studio.VerifyPadComparison();Studio.VerifyBridgeFrames();studio.VerifyWorkspaceTools();studio.VerifyAuditFixes();studio.VerifyEditHistory();studio.VerifyCommandActions();studio.VerifyResidentPad();studio.VerifyPadMethod();studio.VerifyPadLamp();studio.VerifyConcurrentRuns();studio.VerifyRunNotices();studio.VerifyErrorGuard();studio.VerifyProfilePriority();studio.VerifySettingsPipeline();
      File.WriteAllText(args[1],"PASS: WPF layouts and docking, independent canvas, scenario refs and 1001-item storage, tile move/cut/copy/paste/delete, library search/paging, art round-trip, stale references, instance lock, background saves, editor undo/redo, tile action presets, script execution and utilities, key sequence guards and validation.");return;
     }
     if(render) {

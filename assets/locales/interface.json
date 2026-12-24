@@ -2947,5 +2947,25 @@
   "Произошла ошибка. Не удалось сохранить: ": {
     "uk": "Сталася помилка. Не вдалося зберегти: ",
     "en": "An error occurred. Could not save: "
+  },
+  "Лампочка NumPad: включить": {
+    "uk": "Лампочка NumPad: увімкнути",
+    "en": "NumPad lamp: turn on"
+  },
+  "Лампочка NumPad: выключить": {
+    "uk": "Лампочка NumPad: вимкнути",
+    "en": "NumPad lamp: turn off"
+  },
+  "Лампочка NumPad: вкл. / выкл.": {
+    "uk": "Лампочка NumPad: увімк. / вимк.",
+    "en": "NumPad lamp: on / off"
+  },
+  "Лампочка NumPad работает только в режиме «Только макросы» без WSL.": {
+    "uk": "Лампочка NumPad працює лише в режимі «Тільки макроси» без WSL.",
+    "en": "The NumPad lamp works only in “Macros only” mode without WSL."
+  },
+  "NumPad не принял команду для лампочки.": {
+    "uk": "NumPad не прийняв команду для лампочки.",
+    "en": "The NumPad did not accept the lamp command."
   }
 }

@@ -13,7 +13,7 @@ namespace NumDeck {
   sealed class PadSession:IDisposable {
    internal readonly Guid Id=Guid.NewGuid();internal readonly EventWaitHandle Stop;
    internal readonly TaskCompletionSource<bool> Startup=new TaskCompletionSource<bool>();
-   internal bool Ready,Stopping,Switching,Pairing;internal string Error,Reason;
+   internal bool Ready,Stopping,Switching,Pairing;internal Func<bool,Task<bool>> Lamp;internal string Error,Reason;
    internal PadSession(){Stop=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\NumDeckUsbStop-"+Id.ToString("N"));}
    internal void RequestStop(){Stopping=true;Stop.Set();}
    public void Dispose(){Stop.Dispose();}
@@ -123,7 +123,7 @@ namespace NumDeck {
     if(!session.Ready&&line=="READY 1"){
      session.Ready=true;wasReady=true;exclusiveRetryCount=0;lastPadError=null;
      if(pending!=null){ApplyPad(pending);SetRegistration();}
-     PadStatus();session.Startup.TrySetResult(true);return;
+     PadStatus();session.Startup.TrySetResult(true);RestorePadLamp();return;
     }
     if(session.Ready)ReceiveBridgeKey(line);
    };
@@ -133,7 +133,7 @@ namespace NumDeck {
     if(session.Stopping||closing||exitResident)return;
     if(state.PadWithoutWsl){
      // Queued lines run before this continuation, so a final error always follows the last key.
-     string reason=await Task.Factory.StartNew(()=>DirectPad.Run(target.Path,allowBind,session.Stop,line=>window.Dispatcher.BeginInvoke(receive,line),note),CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+     string reason=await Task.Factory.StartNew(()=>DirectPad.Run(target.Path,allowBind,session.Stop,line=>window.Dispatcher.BeginInvoke(receive,line),note,lamp=>session.Lamp=lamp),CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
      if(reason!=null&&!session.Stopping)receive("ERROR "+reason);
     }else await RunWslBridge(session,target.Path,allowBind,receive,note);
     userStopped=session.Stopping&&session.Error==null;

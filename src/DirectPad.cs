@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace NumDeck {
  internal static class PadCodes {
@@ -30,7 +31,11 @@ namespace NumDeck {
   sealed class Field {internal int Id,Bit,Size,Count,Page,Min,Max,LogicalMin;internal bool Array;internal int[] Usages;
    internal int Usage(int index){if(Usages.Length>0)return Usages[Math.Min(index,Usages.Length-1)];int u=Min+index;return u>Max?0:u;}}
   sealed class Globals {internal int Page,Size,Count,Id,LogicalMin;internal Globals Copy(){return (Globals)MemberwiseClone();}}
-  readonly List<Field> fields=new List<Field>();bool numbered;
+  readonly List<Field> fields=new List<Field>();bool numbered;int lampId,lampBit=-1;readonly Dictionary<int,int> output=new Dictionary<int,int>();
+  internal bool HasLamp {get{return lampBit>=0;}}
+  internal int LampId {get{return lampId;}}
+  // Output report that sets only the Num Lock lamp.
+  internal byte[] LampReport(bool on){int at=numbered?1:0;var r=new byte[at+(output[lampId]+7)/8];if(numbered)r[0]=(byte)lampId;if(on)r[at+lampBit/8]|=(byte)(1<<(lampBit%8));return r;}
   internal bool HasDigits {get{return fields.Any(f=>Enumerable.Range(0,f.Array&&f.Usages.Length==0?Math.Max(0,Math.Min(1024,f.Max-f.Min+1)):f.Array?f.Usages.Length:f.Count).Any(i=>PadCodes.IsDigit(f.Usage(i))));}}
   internal bool HasKeys {get{return fields.Count>0;}}
   internal static HidLayout Parse(byte[] d){
@@ -56,7 +61,12 @@ namespace NumDeck {
       int at;bits.TryGetValue(g.Id,out at);
       if((raw&1)==0&&(g.Page==7||g.Page==12)&&g.Size>0)result.fields.Add(new Field{Id=g.Id,Bit=at,Size=g.Size,Count=g.Count,Page=g.Page,Min=min,Max=max,LogicalMin=g.LogicalMin,Array=(raw&2)==0,Usages=usages.ToArray()});
       bits[g.Id]=at+g.Size*g.Count;usages.Clear();min=max=0;break;
-     case 0x90:case 0xB0:case 0xA0:case 0xC0:usages.Clear();min=max=0;break;
+     case 0x90:
+      if(g.Size<0||g.Size>32||g.Count<0||g.Count>4096)throw new InvalidDataException("HID field");
+      int from;result.output.TryGetValue(g.Id,out from);
+      if((raw&3)==2&&g.Size==1&&!result.HasLamp){int lamp=usages.Count>0?usages.IndexOf(0x80001):min<=0x80001&&max>=0x80001?0x80001-min:-1;if(lamp>=0&&lamp<g.Count){result.lampId=g.Id;result.lampBit=from+lamp;}}
+      result.output[g.Id]=from+g.Size*g.Count;usages.Clear();min=max=0;break;
+     case 0xB0:case 0xA0:case 0xC0:usages.Clear();min=max=0;break;
     }
    }
    return result;
@@ -81,6 +91,8 @@ namespace NumDeck {
   sealed class Endpoint {internal int Interface,Address,Packet,Interval,ReportLength;internal bool Boot;internal HidLayout Layout;internal readonly Dictionary<int,HashSet<int>> Down=new Dictionary<int,HashSet<int>>();internal HashSet<int> Last=new HashSet<int>();}
   readonly TcpClient tcp=new TcpClient();NetworkStream stream;uint sequence,device;
   readonly Dictionary<uint,Endpoint> pending=new Dictionary<uint,Endpoint>();
+  // Lamp commands come from other threads while Run is reading.
+  readonly object gate=new object();readonly Dictionary<uint,TaskCompletionSource<bool>> lamps=new Dictionary<uint,TaskCompletionSource<bool>>();Endpoint lampPad;
   static void Put(byte[] b,int at,uint v){b[at]=(byte)(v>>24);b[at+1]=(byte)(v>>16);b[at+2]=(byte)(v>>8);b[at+3]=(byte)v;}
   static uint Get(byte[] b,int at){return (uint)(b[at]<<24|b[at+1]<<16|b[at+2]<<8|b[at+3]);}
   byte[] Take(int count){var b=new byte[count];int n=0;while(n<count){int r=stream.Read(b,n,count-n);if(r==0)throw new EndOfStreamException();n+=r;}return b;}
@@ -93,13 +105,16 @@ namespace NumDeck {
    if(got!=bus||(info[300]<<8|info[301])!=vendor||(info[302]<<8|info[303])!=product)throw new IOException("IDENTITY_CHANGED");
    device=Get(info,288)<<16|Get(info,292)&0xFFFF;
   }
-  uint Submit(int endpoint,bool input,int length,int interval,byte[] setup){
-   var b=new byte[48];uint id=++sequence;Put(b,0,1);Put(b,4,id);Put(b,8,device);Put(b,12,input?1u:0u);Put(b,16,(uint)(endpoint&15));
-   Put(b,24,(uint)length);Put(b,36,(uint)interval);if(setup!=null)Buffer.BlockCopy(setup,0,b,40,8);
+  uint Submit(int endpoint,bool input,int length,int interval,byte[] setup,byte[] data=null){
+   var b=new byte[48+(data==null?0:data.Length)];uint id=++sequence;Put(b,0,1);Put(b,4,id);Put(b,8,device);Put(b,12,input?1u:0u);Put(b,16,(uint)(endpoint&15));
+   Put(b,24,(uint)length);Put(b,36,(uint)interval);if(setup!=null)Buffer.BlockCopy(setup,0,b,40,8);if(data!=null)Buffer.BlockCopy(data,0,b,48,data.Length);
    stream.Write(b,0,b.Length);return id;
   }
   byte[] Reply(out uint id,out int status){
    var h=Take(48);if(Get(h,0)!=3)throw new IOException("BAD_FRAME");id=Get(h,4);status=(int)Get(h,20);int n=(int)Get(h,24);
+   TaskCompletionSource<bool> lamp;lock(gate){if(lamps.TryGetValue(id,out lamp))lamps.Remove(id);}
+   // An OUT reply reports the sent length but carries no data.
+   if(lamp!=null){lamp.TrySetResult(status==0);return null;}
    if(n<0||n>65536)throw new IOException("BAD_FRAME");return n==0?new byte[0]:Take(n);
   }
   byte[] Control(int type,int request,int value,int index,int length,bool optional=false){
@@ -126,14 +141,25 @@ namespace NumDeck {
    }
    var usable=found.Where(e=>e.Layout!=null&&e.Layout.HasKeys).ToList();
    if(usable.Count(e=>e.Layout.HasDigits)!=1)throw new IOException("NO_KEYPAD");
+   lampPad=usable.FirstOrDefault(e=>e.Layout.HasDigits&&e.Layout.HasLamp);
    foreach(var e in usable)Listen(e);
   }
-  void Listen(Endpoint e){pending.Add(Submit(e.Address,true,e.Packet,e.Interval,null),e);}
+  // Completes with false if the keypad has no lamp, refuses the command or disconnects.
+  internal Task<bool> SetLamp(bool on){
+   var done=new TaskCompletionSource<bool>();if(lampPad==null){done.SetResult(false);return done.Task;}
+   var data=lampPad.Layout.LampReport(on);
+   try{lock(gate){
+    if(closed){done.SetResult(false);return done.Task;}
+    lamps.Add(Submit(0,false,data.Length,0,new byte[]{0x21,9,(byte)lampPad.Layout.LampId,2,(byte)lampPad.Interface,0,(byte)data.Length,0},data),done);
+   }}catch(IOException){done.TrySetResult(false);}catch(ObjectDisposedException){done.TrySetResult(false);}
+   return done.Task;
+  }
+  void Listen(Endpoint e){lock(gate)pending.Add(Submit(e.Address,true,e.Packet,e.Interval,null),e);}
   // Blocks until the connection ends. A lost auxiliary interface does not stop the keypad.
   internal void Run(Action<string,long> release){
    stream.ReadTimeout=Timeout.Infinite;var clock=Stopwatch.StartNew();var started=new Dictionary<int,long>();
    while(true){
-    uint id;int status;var data=Reply(out id,out status);Endpoint e;if(!pending.TryGetValue(id,out e))throw new IOException("BAD_FRAME");pending.Remove(id);
+    uint id;int status;var data=Reply(out id,out status);if(data==null)continue;Endpoint e;if(!pending.TryGetValue(id,out e))throw new IOException("BAD_FRAME");pending.Remove(id);
     if(status!=0){if(e.Layout.HasDigits)throw new IOException("READER_DISCONNECTED");continue;}
     if(data.Length>0&&e.Layout.Read(data,e.Down)){
      var now=new HashSet<int>(e.Down.Values.SelectMany(x=>x));long ms=clock.ElapsedMilliseconds;
@@ -143,7 +169,11 @@ namespace NumDeck {
     }else Listen(e);
    }
   }
-  public void Dispose(){tcp.Close();}
+  bool closed;
+  public void Dispose(){
+   tcp.Close();TaskCompletionSource<bool>[] left;lock(gate){closed=true;left=lamps.Values.ToArray();lamps.Clear();}
+   foreach(var lamp in left)lamp.TrySetResult(false);
+  }
  }
 
  // Finds the paired keypad and streams its keys. The same identity rules as Start-ExclusivePad.ps1 apply.
@@ -223,7 +253,7 @@ namespace NumDeck {
    catch(System.ComponentModel.Win32Exception){throw Fail("BIND_FAILED");}
   }
   // Blocks a worker thread until stop is signalled or the connection ends. Returns null after a requested stop.
-  internal static string Run(string path,bool allowBind,WaitHandle stop,Action<string> line,Action<string> log){
+  internal static string Run(string path,bool allowBind,WaitHandle stop,Action<string> line,Action<string> log,Action<Func<bool,Task<bool>>> lamp){
    try{
     if(!File.Exists(Usbipd))throw Fail("NO_USBIPD");
     string keyboard=KeyboardId(path),usb;var row=Find(keyboard,stop,out usb);
@@ -240,7 +270,7 @@ namespace NumDeck {
       // The bus number could be reused between the check and the import.
       var taken=UsbState().Where(d=>d.BusId==row.BusId).ToList();
       if(taken.Count!=1||!String.Equals(taken[0].InstanceId,usb,StringComparison.OrdinalIgnoreCase)||taken[0].PersistedGuid!=row.PersistedGuid)throw Fail("IDENTITY_CHANGED");
-      pad.Open();line("READY 1");pad.Run((code,ms)=>line("RELEASE "+code+" "+ms));
+      pad.Open();lamp(pad.SetLamp);line("READY 1");pad.Run((code,ms)=>line("RELEASE "+code+" "+ms));
      }finally{wait.Unregister(null);}
     }
     return "READER_DISCONNECTED";
